@@ -19,6 +19,7 @@ import { McpHttpServer } from './mcpHttp'
 import { getMcpSettings } from '@kernel/ai/mcp/McpBridge'
 import { setMcpHttp, getMcpHttp } from './ipc'
 import { installAppMenu, titleBarColors, TITLEBAR_HEIGHT, REPO_URL } from './appMenu'
+import { WebAccess } from './web'
 
 // ---- logging -------------------------------------------------------------
 log.initialize()
@@ -76,6 +77,7 @@ else if (!app.requestSingleInstanceLock()) {
   registerProtocol()
 
   let kernel: Kernel | null = null
+  let webAccess: WebAccess | null = null
 
   app.whenReady().then(() => {
     electronApp.setAppUserModelId('com.mtecnic.mailcity')
@@ -98,6 +100,9 @@ else if (!app.requestSingleInstanceLock()) {
     const mcp = new McpHttpServer(kernel)
     setMcpHttp(mcp)
     if (getMcpSettings(kernel).httpEnabled) mcp.start().catch((e) => log.warn('MCP HTTP failed to start', e))
+    webAccess = new WebAccess(kernel, dataDir)
+    webAccess.registerIpc()
+    if (webAccess.store.settings().enabled) void webAccess.apply()
     installNotifications(kernel)
     installJumpList()
     installUpdater()
@@ -205,6 +210,6 @@ else if (!app.requestSingleInstanceLock()) {
     kernel = null
     e.preventDefault()
     // Give the outbox/sync a moment to flush, then really quit.
-    Promise.race([Promise.all([k.shutdown(), getMcpHttp()?.stop()]), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit())
+    Promise.race([Promise.all([webAccess?.shutdown(), k.shutdown(), getMcpHttp()?.stop()]), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit())
   })
 }

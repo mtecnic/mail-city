@@ -23,6 +23,8 @@ import { useQuery } from '@tanstack/react-query'
 import { invoke, onEvent } from '@renderer/lib/api'
 import type { AppCommand } from '@shared/ipc'
 import { usePrint } from './usePrint'
+import { isWeb, useNarrow } from '@renderer/lib/platform'
+import { ArrowLeft, Bot, Menu, PenSquare } from 'lucide-react'
 import { ResizeHandle } from '@renderer/components/ResizeHandle'
 import { useLayout, PANE_LIMITS } from '@renderer/store/layout'
 
@@ -40,6 +42,10 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
   const compose = useComposeActions()
   const folders = useFolders()
   const layout = useLayout()
+  const narrow = useNarrow()
+  const [drawer, setDrawer] = useState(false)
+  // The folder drawer closes once a mailbox is chosen.
+  useEffect(() => setDrawer(false), [mailbox])
 
   const title = (() => {
     if (mailbox.kind === 'unified') return { inbox: 'All inboxes', focused: 'Focused', flagged: 'Starred', sent: 'All sent', drafts: 'All drafts' }[mailbox.specialUse]
@@ -113,7 +119,7 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
         case 'viewSource':
           return setSourceMessageId(one)
         case 'saveSource':
-          return void invoke('messages.saveSource', { id: one })
+          return isWeb ? setSourceMessageId(one) : void invoke('messages.saveSource', { id: one })
       }
     },
     [selectedIds, selectedMessageId, actions, selectMessage, compose, deps, list.data, menu, printer, setSourceMessageId]
@@ -170,6 +176,81 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
     return () => window.removeEventListener('keydown', h)
   }, [runCommand, selectedIds, selectedMessageId, selectMessage, toggleSelected, toggleCard])
 
+  const dialogs = (
+    <>
+      {!isWeb && <AddAccountDialog open={adding} onClose={() => setAdding(false)} />}
+      {!isWeb && <RestoreBackupDialog open={restoring} onClose={() => setRestoring(false)} />}
+      <ShortcutHelp open={help} onClose={() => setHelp(false)} />
+      {!isWeb && <EditAccountDialog accountId={editAccount?.id ?? null} initialTab={editAccount?.tab} onClose={closeEditAccount} />}
+      <SourceDialog messageId={sourceMessageId} onClose={() => setSourceMessageId(null)} />
+      <ComposeDock />
+      <UndoSendToast />
+    </>
+  )
+
+  if (narrow) {
+    // Phone layout: the list or one message at a time, folders in a drawer, assistant full screen.
+    const reading = !!selectedMessageId || selectedIds.length > 1
+    const iconBtn = 'flex size-10 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg'
+    return (
+      <div className="flex h-full w-full flex-col pt-[env(safe-area-inset-top)]">
+        <AppEvents />
+        <UpdateBanner />
+        {accounts.data?.length === 0 ? (
+          isWeb ? <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-muted">No accounts yet. Add your mail accounts in Mail City on your PC.</div> : <Welcome onAddAccount={() => setAdding(true)} onRestore={() => setRestoring(true)} />
+        ) : reading ? (
+          <section className="flex min-h-0 flex-1 flex-col">
+            <header className="flex h-11 shrink-0 items-center gap-1 border-b border-border px-1">
+              <button className={iconBtn} aria-label="Back to the list" onClick={() => selectMessage(null)}>
+                <ArrowLeft className="size-5" />
+              </button>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
+            </header>
+            <ReadingPane onCompose={(mode, m) => void compose.reply(m.id, mode)} />
+          </section>
+        ) : (
+          <section className="flex min-h-0 flex-1 flex-col">
+            <header className="flex h-11 shrink-0 items-center gap-1 border-b border-border px-1">
+              <button className={iconBtn} aria-label="Folders" onClick={() => setDrawer(true)}>
+                <Menu className="size-5" />
+              </button>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
+              <button className={iconBtn} aria-label="Assistant" onClick={() => setAssistant(true)}>
+                <Bot className="size-5" />
+              </button>
+              <button className={iconBtn} aria-label="New message" onClick={() => void compose.newMessage()}>
+                <PenSquare className="size-5" />
+              </button>
+            </header>
+            {mailbox.kind === 'outbox' ? (
+              <OutboxView />
+            ) : (
+              <>
+                <SearchBar />
+                {mailbox.kind === 'search' && <AskMailCard key={mailbox.query} question={mailbox.query} />}
+                <MessageList />
+              </>
+            )}
+          </section>
+        )}
+        {drawer && (
+          <div className="fixed inset-0 z-30 flex" role="dialog" aria-label="Folders">
+            <div className="h-full w-[85vw] max-w-80 shadow-2xl">
+              <Sidebar drawer onAddAccount={() => setAdding(true)} onSettings={onSettings} onAssistant={() => setAssistant(true)} />
+            </div>
+            <button className="flex-1 bg-black/40" aria-label="Close folders" onClick={() => setDrawer(false)} />
+          </div>
+        )}
+        {assistant && (
+          <div className="fixed inset-0 z-30 flex bg-bg">
+            <AssistantPanel width={window.innerWidth} onClose={() => setAssistant(false)} />
+          </div>
+        )}
+        {dialogs}
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full w-full flex-col">
       <AppEvents />
@@ -178,7 +259,7 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
       <Sidebar onAddAccount={() => setAdding(true)} onSettings={onSettings} onAssistant={() => setAssistant((a) => !a)} />
       {!layout.sidebarCollapsed && <ResizeHandle label="Sidebar width" value={layout.sidebar} min={PANE_LIMITS.sidebar[0]} max={PANE_LIMITS.sidebar[1]} onChange={(w) => layout.setWidth('sidebar', w)} onReset={() => layout.reset('sidebar')} />}
       {accounts.data?.length === 0 ? (
-        <Welcome onAddAccount={() => setAdding(true)} onRestore={() => setRestoring(true)} />
+        isWeb ? <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-muted">No accounts yet. Add your mail accounts in Mail City on your PC.</div> : <Welcome onAddAccount={() => setAdding(true)} onRestore={() => setRestoring(true)} />
       ) : mailbox.kind === 'outbox' ? (
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-10 items-center border-b border-border px-3 text-sm font-semibold">{title}</header>
@@ -205,13 +286,7 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
         </>
       )}
       </div>
-      <AddAccountDialog open={adding} onClose={() => setAdding(false)} />
-      <RestoreBackupDialog open={restoring} onClose={() => setRestoring(false)} />
-      <ShortcutHelp open={help} onClose={() => setHelp(false)} />
-      <EditAccountDialog accountId={editAccount?.id ?? null} initialTab={editAccount?.tab} onClose={closeEditAccount} />
-      <SourceDialog messageId={sourceMessageId} onClose={() => setSourceMessageId(null)} />
-      <ComposeDock />
-      <UndoSendToast />
+      {dialogs}
     </div>
   )
 }

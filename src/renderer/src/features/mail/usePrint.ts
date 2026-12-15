@@ -2,6 +2,7 @@
  * Print or save as PDF: fetch each message (downloading bodies if needed), sanitize it the
  * same way the reading pane does, build one static page and hand it to the main process.
  */
+import { isWeb, printInBrowser } from '@renderer/lib/platform'
 import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@renderer/lib/api'
@@ -40,7 +41,10 @@ export function usePrint() {
         const title = details[0]?.subject || 'Message'
         const html = buildPrintHtml(pages, { title, mode: opts.mode })
         dismissToast(progress)
-        if (opts.pdf) {
+        if (isWeb) {
+          // The browser's print dialog also offers "Save as PDF".
+          printInBrowser(html)
+        } else if (opts.pdf) {
           const r = await invoke('print.pdf', { html, title })
           if (r.ok) toast({ kind: 'success', text: `Saved ${r.path}` })
           else if (r.error && r.error !== 'cancelled') toast({ kind: 'error', text: `Couldn’t save the PDF: ${r.error}` })

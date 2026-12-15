@@ -2,6 +2,7 @@
  * One message as shown in the reading pane: header, AI panel, sanitized body and
  * attachments. Used standalone for single messages and stacked by ThreadView.
  */
+import { isWeb, openAttachmentInBrowser } from '@renderer/lib/platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, ImageIcon, Paperclip, Star } from 'lucide-react'
@@ -96,18 +97,18 @@ export function MessageCard({ item, expanded, focused, standalone, onToggle, onF
                     className="flex items-center gap-2 rounded-md border border-border bg-panel px-2 py-1 text-xs"
                     onContextMenu={(e) =>
                       menu.open(e, [
-                        { label: 'Open', onSelect: () => void invoke('attachments.open', { id: a.id }) },
-                        { label: 'Save as…', onSelect: () => void invoke('attachments.saveAs', { id: a.id }) },
+                        { label: 'Open', onSelect: () => openAttachment(a.id) },
+                        { label: isWeb ? 'Download' : 'Save as…', onSelect: () => saveAttachment(a.id) },
                         ...(/^image\//.test(a.mimeType) ? [{ label: 'Copy image', onSelect: () => void copyImage(a.id) }] : [])
                       ])
                     }
                   >
                     <Paperclip className="size-3.5 text-muted" />
-                    <button className="max-w-56 truncate hover:underline" title={a.filename} onClick={() => invoke('attachments.open', { id: a.id })}>
+                    <button className="max-w-56 truncate hover:underline" title={a.filename} onClick={() => openAttachment(a.id)}>
                       {a.filename}
                     </button>
                     <span className="text-muted">{formatBytes(a.size)}</span>
-                    <button className="rounded p-0.5 text-muted hover:bg-hover hover:text-fg" title="Save as…" onClick={() => invoke('attachments.saveAs', { id: a.id })}>
+                    <button className="rounded p-0.5 text-muted hover:bg-hover hover:text-fg" title={isWeb ? 'Download' : 'Save as…'} onClick={() => saveAttachment(a.id)}>
                       <Download className="size-3.5" />
                     </button>
                   </div>
@@ -212,4 +213,14 @@ export async function copyImage(attachmentId: string) {
   } catch {
     /* clipboard image unsupported */
   }
+}
+
+function openAttachment(id: string): void {
+  if (isWeb) openAttachmentInBrowser(id)
+  else void invoke('attachments.open', { id })
+}
+
+function saveAttachment(id: string): void {
+  if (isWeb) openAttachmentInBrowser(id, true)
+  else void invoke('attachments.saveAs', { id })
 }

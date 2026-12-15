@@ -32,6 +32,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # The web access test drives a real browser with a client certificate and a virtual passkey.
+      - run: pnpm exec playwright install --with-deps chromium
       - run: xvfb-run -a pnpm test:e2e
 
   build-windows:

@@ -23,8 +23,8 @@ export interface MessageMenuDeps {
   open: (id: string) => void
   /** Run a mail search (e.g. everything from this sender). */
   search: (query: string) => void
-  /** Open the rule editor prefilled from this message. */
-  filterLike: (m: MessageListItem) => void
+  /** Open the rule editor prefilled from this message (absent over web access: rules are edited on the PC). */
+  filterLike?: (m: MessageListItem) => void
   /** Print (or save as PDF) these messages, each starting on a new page. */
   print: (ids: string[], pdf: boolean) => void
   /** Print (or save as PDF) the whole conversation this message belongs to. */
@@ -82,7 +82,7 @@ export function messageMenu(selected: MessageListItem[], deps: MessageMenuDeps):
             : []),
           { type: 'separator' as const },
           { label: `Search mail from ${one.from.name || one.from.address}`, onSelect: () => deps.search(`from:${one.from.address}`) },
-          { label: 'Filter messages like this…', onSelect: () => deps.filterLike(one) },
+          ...(deps.filterLike ? [{ label: 'Filter messages like this…', onSelect: () => deps.filterLike!(one) }] : []),
           { type: 'separator' as const },
           { label: 'Copy sender address', onSelect: () => void navigator.clipboard.writeText(one.from.address) },
           { label: 'Copy subject', onSelect: () => void navigator.clipboard.writeText(one.subject) },

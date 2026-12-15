@@ -202,6 +202,29 @@ claude mcp add mail-city -- "C:\Program Files\Mail City\MailCity.exe" --mcp
 
 Full details: [docs/MCP.md](docs/MCP.md).
 
+## Use it from your phone (web access)
+
+Mail City can serve itself over HTTPS so you can read and answer mail from your phone's browser, like webmail, straight from your PC. Nothing goes through a cloud service.
+
+There are no passwords. A device needs two things only you can hand out:
+
+1. **A device certificate.** In Settings → Web access, *Add device* creates a certificate file (`.p12`) for that phone, protected by a one-time password shown once on the PC. The server asks for it during the TLS handshake: a browser without one, a scanner or a bot is disconnected before it sees a single page, not even a login form.
+2. **A passkey on that device.** The first visit creates a passkey (Face ID, fingerprint or screen lock); later visits use it. The session cookie is tied to the device's certificate, so it is useless anywhere else.
+
+Revoking a device on the PC cuts it off at once. Five failed passkey attempts lock the device for 15 minutes, and every sign-in is logged.
+
+**Setup**
+
+1. Point a domain or subdomain you own (for example `mail.example.com`) at your home's public IP address, with an A record or dynamic DNS.
+2. In Settings → Web access, enter the domain, keep port **4445** (or pick another), and turn web access on.
+3. On your router, forward TCP **4445** to the PC. For the free, automatic Let's Encrypt certificate, also forward TCP **80** to the PC (Let's Encrypt checks the domain there for about a minute every two months). Or choose *My own certificate files*.
+4. Allow Mail City through Windows Firewall when asked.
+5. *Add device*, then *Save* the file or *Email it to me*, install it on the phone (iPhone: open it, then Settings › Profile Downloaded › Install; Android: Settings › Security › Install a certificate › VPN & app user certificate) and open `https://mail.example.com:4445/`.
+
+Over the web you get the phone layout: the message list, one message at a time, a folder drawer, a full-screen composer with uploads, attachments that open or download in the browser, search, the assistant and printing. Account passwords and sign-in, backups, AI provider keys, MCP and the web access settings themselves stay on the PC: those calls are refused by an allowlist on the server, and draft attachments can only be files uploaded from the browser.
+
+Full details: [docs/WEB-ACCESS.md](docs/WEB-ACCESS.md).
+
 ## Keyboard shortcuts
 
 | Key | Action | Key | Action |
@@ -227,6 +250,7 @@ Shortcuts pause while a dialog or menu is open, so a stray `e` or `#` never acts
 - **Accounts**: list with status, Fix sign-in, Edit, Remove, Add; OAuth client IDs for Google and Microsoft (your own, or baked into the build via `.env`).
 - **AI**: enable, privacy policy (global and per account), providers (add Claude or a local server, scan, probe, pull), routing per role, Claude effort, auto-triage, background indexing, tool auto-approval, usage log with totals.
 - **MCP / agents**: stdio snippets, HTTP toggle with token reveal / regenerate, shared accounts, per-client allowlists.
+- **Web access**: on / off, domain and port, Let's Encrypt or your own certificate files, status, devices (add, save or email the certificate, allow passkey setup, revoke), sign-in activity.
 - **Identities & signatures**: aliases per account, default identity, signatures.
 - **Rules**: natural-language box, ordered rule list with enable / apply-now, full condition and action editor.
 - **Contacts**: search, edit, merge duplicates, vCard import / export.
@@ -303,6 +327,7 @@ Your accounts, cache and secrets live in `%APPDATA%\mail-city\data\`. Pulling a 
 │ src/main      windows · tray · notifications · mailto · jump list      │
 │               updater · OAuth loopback · safeStorage cipher            │
 │ src/main/ipc  zod-validated router for every channel in src/shared/ipc │
+│ src/main/web  web access: HTTPS + device certs + passkeys, same router │
 │                                                                        │
 │ src/kernel    the mail kernel: pure Node, zero Electron imports        │
 │   accounts/auth/providers  autodiscovery · Google & MS OAuth · IMAP/SMTP│
@@ -338,15 +363,16 @@ pnpm typecheck && pnpm lint && pnpm test
 pnpm build && xvfb-run -a pnpm test:e2e   # Playwright-Electron smoke test (Linux); drop xvfb on Windows/macOS
 ```
 
-**Tests**: 53 unit and integration tests across 13 files, including a fake IMAP provider for the sync engine, an in-process SMTP server for the outbox, an in-memory MCP transport, the autodiscovery chain, the search parser, the sanitizer under jsdom, and AI discovery / tool-registry behaviour. Four Playwright-Electron end-to-end tests boot the built app. CI runs lint, typecheck, unit tests, the e2e suite under xvfb and a Windows packaging job on every push; tagging `v*` builds and publishes a signed-or-unsigned release.
+**Tests**: 108 unit and integration tests across 24 files, including a fake IMAP provider for the sync engine, an in-process SMTP server for the outbox, an in-memory MCP transport, the autodiscovery chain, the search parser, the sanitizer under jsdom, AI discovery / tool-registry behaviour, and the web access server over real TLS with client certificates and a software passkey. Eight Playwright end-to-end tests boot the built app; one signs in from a real browser with a device certificate and a virtual passkey. CI runs lint, typecheck, unit tests, the e2e suite under xvfb and a Windows packaging job on every push; tagging `v*` builds and publishes a signed-or-unsigned release.
 
 ## Audit status and known gaps
 
 The whole codebase was audited against this README. Everything above exists and is wired up. The audit's highest-priority findings (per-account privacy enforcement, MCP account scoping, cloud-first defaults, the conversation view, duplicated server drafts and local-only snooze wake-up) have been fixed. These are the remaining honest gaps, with the full list and severity in [docs/AUDIT.md](docs/AUDIT.md):
 
 - **Labels are read-only.** Gmail labels are synced and displayed; adding or removing them from the app is not implemented yet.
-- **No print and no cross-account move.** Printing a message and dragging a message between accounts are not implemented.
-- **Density setting and the "contacts" remote-image mode** are stored but have no effect yet.
+- **No cross-account move.** Dragging a message between accounts is not implemented.
+- **The "contacts" remote-image mode** is stored but has no effect yet.
+- **Web access sessions** live in memory: restarting Mail City signs every browser out (the passkey makes signing back in one tap).
 - **macOS** has no `mailto:` handler and **Linux** has no launch-at-login; Windows is the primary target.
 - **Servers without UIDPLUS** cannot report the UID of an appended draft, so on those servers "close and keep" may still leave an older copy in Drafts.
 - **Assistant transcripts** are stored locally with the tool results the model saw; delete a conversation to remove them.

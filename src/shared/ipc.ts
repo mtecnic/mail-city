@@ -18,6 +18,7 @@ import { DraftAttachmentSchema, DraftInputSchema, DraftSchema, IdentitySchema, O
 import { RuleInputSchema, RuleSchema } from './schemas/rules'
 import { AiFeatureSchema, AiModelInfoSchema, AiProviderConfigSchema, AiRunSchema, AiSettingsSchema, LocalServerProbeSchema, ModelCapabilitiesSchema } from './schemas/ai'
 import { McpSettingsSchema, McpStatusSchema } from './schemas/mcp'
+import { WebDeviceSchema, WebLogEntrySchema, WebNewDeviceSchema, WebSettingsSchema, WebStatusSchema } from './schemas/web'
 
 export const ContactSchema = z.object({
   id: z.string(),
@@ -330,7 +331,26 @@ export const channels = {
   'mcp.token.reveal': defineChannel(z.void(), z.string()),
   'mcp.token.regenerate': defineChannel(z.void(), z.string()),
   'mcp.confirm': defineChannel(z.object({ id: z.string(), answer: z.union([z.boolean(), z.literal('always')]) }), z.void()),
-  'mcp.configSnippets': defineChannel(z.void(), z.object({ claudeDesktopStdio: z.string(), claudeCodeStdio: z.string(), claudeCodeHttp: z.string(), genericHttp: z.string(), exePath: z.string() }))
+  'mcp.configSnippets': defineChannel(z.void(), z.object({ claudeDesktopStdio: z.string(), claudeCodeStdio: z.string(), claudeCodeHttp: z.string(), genericHttp: z.string(), exePath: z.string() })),
+
+  // ---- Web access (phone / browser) -----------------------------------------------
+  'web.settings.get': defineChannel(z.void(), WebSettingsSchema),
+  'web.settings.set': defineChannel(z.record(z.string(), z.unknown()), WebSettingsSchema),
+  'web.status': defineChannel(z.void(), WebStatusSchema),
+  'web.cert.request': defineChannel(z.void(), WebStatusSchema),
+  'web.cert.pickFile': defineChannel(z.object({ kind: z.enum(['cert', 'key']) }), z.string().nullable()),
+  'web.devices.list': defineChannel(z.void(), z.array(WebDeviceSchema)),
+  'web.devices.add': defineChannel(z.object({ name: z.string().trim().min(1).max(60) }), WebNewDeviceSchema),
+  /** Save the new device's certificate file (only while it is still held in memory, 30 minutes). */
+  'web.devices.saveFile': defineChannel(z.object({ id: z.string() }), z.object({ ok: z.boolean(), path: z.string().optional() })),
+  /** Email the new device's certificate file to one of your own accounts. */
+  'web.devices.emailFile': defineChannel(z.object({ id: z.string(), accountId: z.string() }), z.object({ ok: z.boolean(), to: z.string().optional(), error: z.string().optional() })),
+  'web.devices.forgetFile': defineChannel(z.object({ id: z.string() }), z.void()),
+  'web.devices.revoke': defineChannel(z.object({ id: z.string() }), z.void()),
+  'web.devices.remove': defineChannel(z.object({ id: z.string() }), z.void()),
+  /** Clear the device's passkey and let it register a new one in the next 15 minutes. */
+  'web.devices.allowPasskey': defineChannel(z.object({ id: z.string() }), z.void()),
+  'web.log': defineChannel(z.void(), z.array(WebLogEntrySchema))
 } as const
 
 
@@ -381,7 +401,8 @@ export const events = {
   'agent.done': z.object({ sessionId: z.string() }),
   'agent.confirm': z.object({ sessionId: z.string(), id: z.string(), tool: z.string(), risk: z.string(), summary: z.string(), input: z.unknown() }),
   'mcp.confirm': z.object({ id: z.string(), client: z.string(), tool: z.string(), risk: z.string(), summary: z.string(), input: z.unknown() }),
-  'mcp.status': McpStatusSchema
+  'mcp.status': McpStatusSchema,
+  'web.status': WebStatusSchema
 } as const
 
 export type Events = typeof events
