@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Sidebar } from './Sidebar'
 import { MessageList } from './MessageList'
 import { ReadingPane } from './ReadingPane'
@@ -20,7 +20,9 @@ import { useMessageMenuDeps } from './MessageList'
 import { messageMenu } from './menus'
 import { useContextMenu } from '@renderer/components/ContextMenu'
 import { useQuery } from '@tanstack/react-query'
-import { invoke } from '@renderer/lib/api'
+import { invoke, onEvent } from '@renderer/lib/api'
+import type { AppCommand } from '@shared/ipc'
+import { usePrint } from './usePrint'
 import { ResizeHandle } from '@renderer/components/ResizeHandle'
 import { useLayout, PANE_LIMITS } from '@renderer/store/layout'
 
@@ -51,18 +53,88 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
     return folders.data?.find((f) => f.id === mailbox.folderId)?.name ?? ''
   })()
 
+  const printer = usePrint()
+
+  /**
+   * One place for every mail action, shared by the keyboard shortcuts and the application
+   * menu (File / Message / View / Help), so both always behave the same.
+   */
+  const runCommand = useCallback(
+    (cmd: AppCommand) => {
+      const ids = selectedIds.length ? selectedIds : selectedMessageId ? [selectedMessageId] : []
+      const one = selectedMessageId
+      switch (cmd) {
+        case 'compose':
+          return void compose.newMessage()
+        case 'shortcuts':
+          return setHelp((h) => !h)
+        case 'toggleSidebar':
+          return useLayout.getState().toggleSidebar()
+        case 'toggleAssistant':
+          return setAssistant((a) => !a)
+        case 'find':
+          return document.getElementById('mail-search')?.focus()
+      }
+      if (!ids.length) return
+      switch (cmd) {
+        case 'archive':
+          return actions.archive.mutate(ids, { onSuccess: () => selectMessage(null) })
+        case 'delete':
+          return actions.del.mutate(ids, { onSuccess: () => selectMessage(null) })
+        case 'star':
+          return actions.setFlags.mutate({ ids, flags: { flagged: true } })
+        case 'markUnread':
+          return actions.setFlags.mutate({ ids, flags: { seen: false } })
+        case 'markRead':
+          return actions.setFlags.mutate({ ids, flags: { seen: true } })
+        case 'junk':
+          return deps.actions.junk({ ids, junk: true })
+        case 'print':
+        case 'printPdf':
+          return void printer.print(ids, { mode: ids.length > 1 ? 'separate' : 'conversation', pdf: cmd === 'printPdf' })
+        case 'move':
+        case 'snooze': {
+          const items = (list.data?.pages.flat() ?? []).filter((m) => ids.includes(m.id))
+          const sub = messageMenu(items, deps).find((i) => 'label' in i && i.label === (cmd === 'move' ? 'Move to…' : 'Snooze…')) as { submenu?: unknown } | undefined
+          const entries = sub && typeof sub.submenu === 'function' ? (sub.submenu as () => never[])() : ((sub?.submenu as never[]) ?? [])
+          const anchor = document.querySelector('[data-index]') as HTMLElement | null
+          if (entries.length) menu.open({ clientX: anchor ? anchor.getBoundingClientRect().right : 400, clientY: anchor ? anchor.getBoundingClientRect().top : 120 }, entries)
+          return
+        }
+      }
+      if (!one) return
+      switch (cmd) {
+        case 'reply':
+          return void compose.reply(one, 'reply')
+        case 'replyAll':
+          return void compose.reply(one, 'replyAll')
+        case 'forward':
+          return void compose.reply(one, 'forward')
+        case 'viewSource':
+          return setSourceMessageId(one)
+        case 'saveSource':
+          return void invoke('messages.saveSource', { id: one })
+      }
+    },
+    [selectedIds, selectedMessageId, actions, selectMessage, compose, deps, list.data, menu, printer, setSourceMessageId]
+  )
+
+  // Menu items arrive from the main process.
+  useEffect(() => onEvent('app.command', ({ command }) => runCommand(command)), [runCommand])
+
   // Global keyboard shortcuts (Gmail-style).
   useEffect(() => {
+    const KEYS: Record<string, AppCommand> = { e: 'archive', '#': 'delete', Delete: 'delete', s: 'star', u: 'markUnread', I: 'markRead', '!': 'junk', v: 'move', z: 'snooze', r: 'reply', a: 'replyAll', f: 'forward' }
     const h = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        useLayout.getState().toggleSidebar()
+        runCommand('toggleSidebar')
         return
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault()
-        setAssistant((a) => !a)
+        runCommand('toggleAssistant')
         return
       }
       if (target.closest('input, textarea, select, [contenteditable="true"], .ProseMirror, [data-ctx-menu]') || e.ctrlKey || e.metaKey || e.altKey) return
@@ -70,75 +142,36 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
       if (document.querySelector('[role="dialog"], [data-ctx-menu]')) return
       if (e.key === 'c') {
         e.preventDefault()
-        void compose.newMessage()
+        runCommand('compose')
         return
       }
       if (e.key === '?') {
         e.preventDefault()
-        setHelp((h) => !h)
+        runCommand('shortcuts')
         return
       }
-      const ids = selectedIds.length ? selectedIds : selectedMessageId ? [selectedMessageId] : []
-      if (!ids.length) return
-      switch (e.key) {
-        case 'e':
-          actions.archive.mutate(ids, { onSuccess: () => selectMessage(null) })
-          break
-        case '#':
-        case 'Delete':
-          actions.del.mutate(ids, { onSuccess: () => selectMessage(null) })
-          break
-        case 's':
-          actions.setFlags.mutate({ ids, flags: { flagged: true } })
-          break
-        case 'u':
-          actions.setFlags.mutate({ ids, flags: { seen: false } })
-          break
-        case 'I':
-          actions.setFlags.mutate({ ids, flags: { seen: true } })
-          break
-        case 'x':
-          if (selectedMessageId) toggleSelected(selectedMessageId)
-          break
-        case '!':
-          deps.actions.junk({ ids, junk: true })
-          break
-        case 'v':
-        case 'z': {
-          const items = (list.data?.pages.flat() ?? []).filter((m) => ids.includes(m.id))
-          const all = messageMenu(items, deps)
-          const sub = all.find((i) => 'label' in i && i.label === (e.key === 'v' ? 'Move to…' : 'Snooze…')) as { submenu?: unknown } | undefined
-          const items2 = sub && typeof sub.submenu === 'function' ? (sub.submenu as () => never[])() : ((sub?.submenu as never[]) ?? [])
-          const anchor = document.querySelector('[data-index]') as HTMLElement | null
-          if (items2.length) menu.open({ clientX: anchor ? anchor.getBoundingClientRect().right : 400, clientY: anchor ? anchor.getBoundingClientRect().top : 120 }, items2)
-          break
-        }
-        case 'r':
-          if (selectedMessageId) void compose.reply(selectedMessageId, 'reply')
-          break
-        case 'a':
-          if (selectedMessageId) void compose.reply(selectedMessageId, 'replyAll')
-          break
-        case 'f':
-          if (selectedMessageId) void compose.reply(selectedMessageId, 'forward')
-          break
-        case 'Enter':
-          toggleCard()
-          break
-        case 'Escape':
-          selectMessage(null)
-          break
-        default:
-          return
+      const cmd = KEYS[e.key]
+      if (cmd) {
+        runCommand(cmd)
+      } else if (e.key === 'x') {
+        if (selectedMessageId) toggleSelected(selectedMessageId)
+      } else if (e.key === 'Enter') {
+        if (!selectedMessageId) return
+        toggleCard()
+      } else if (e.key === 'Escape') {
+        if (!selectedMessageId && !selectedIds.length) return
+        selectMessage(null)
+      } else {
+        return
       }
       e.preventDefault()
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [selectedIds, selectedMessageId, actions, selectMessage, toggleSelected, compose, deps, list.data, menu, toggleCard])
+  }, [runCommand, selectedIds, selectedMessageId, selectMessage, toggleSelected, toggleCard])
 
   return (
-    <div className="flex h-screen w-screen flex-col">
+    <div className="flex h-full w-full flex-col">
       <AppEvents />
       <UpdateBanner />
       <div className="flex min-h-0 flex-1">

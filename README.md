@@ -65,6 +65,8 @@ Every claim in this README was checked against the code in a line-by-line audit.
 - **Actions**: reply, reply-all, forward, archive, delete (to Trash, or permanently from Trash/Junk), junk / not junk, star, read / unread, move, snooze (later today, tomorrow, this weekend, next week, or pick a date & time), copy link, view source.
 - **Folder management**: create subfolders, rename, delete (system folders protected), mark all read, empty Trash / Junk, sync now.
 - **Right-click everything**: accounts, folders, the unified views, messages (single or multi-selection), attachments, saved searches and recipient chips. Message menus add *Search mail from this sender*, *Filter messages like this…* (opens a prefilled rule) and copy actions. Text fields get Cut, Copy, Paste and spelling suggestions; selected text in a message offers *Search mail for…*; links and images in a message can be opened, copied or saved.
+- **Print and PDF**: right-click a message for *Print…* or *Save as PDF…*, or print a whole conversation or several selected messages at once (`Ctrl+P`). Pages are clean and light, with the headers and attachment names on top.
+- **A proper window**: the title bar is drawn in the app's own light or dark colours and holds a File / Edit / View / Message / Help menu (`Alt+F`, `Alt+E`…) with real mail actions, theme and density switches, zoom, and Help links, instead of Electron's developer menu.
 - **Undo everywhere it matters**: archive, delete, move and junk show a toast with **Undo**. Undoing before the change reaches the server cancels it outright. Deleting from Trash or Junk asks first, because it is permanent.
 - **Hover actions** on every row: archive, delete, read/unread and snooze without opening the message.
 - **Your layout**: drag the edges of the sidebar, message list and assistant to resize them (double-click resets), collapse the sidebar to an icon rail, and drag accounts to reorder them. All of it is remembered. A compact density tightens rows and hides snippets.
@@ -215,6 +217,8 @@ Full details: [docs/MCP.md](docs/MCP.md).
 | `Ctrl+Shift+S` | Collapse / expand sidebar | `Ctrl+Enter` | Send (in the composer) |
 | `Shift+J` / `Shift+K` | Extend the selection | Right-click | Context menu anywhere |
 | `?` | Shortcut help | Drag | Resize panes, reorder accounts, attach files, file messages |
+| `Ctrl+N` | New message | `Ctrl+P` | Print the selected or open message |
+| `Ctrl+F` | Find in mail | `Ctrl+,` | Settings |
 
 Shortcuts pause while a dialog or menu is open, so a stray `e` or `#` never acts on the messages behind it.
 

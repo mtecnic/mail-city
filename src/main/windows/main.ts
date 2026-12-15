@@ -1,15 +1,20 @@
-import { app, BrowserWindow, clipboard, shell, screen } from 'electron'
+import { app, BrowserWindow, clipboard, nativeTheme, shell, screen } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'node:path'
 import type { Kernel } from '@kernel/index'
 import { installContextMenu } from '../contextMenu'
 import { parseMailto } from '../protocol'
 import { emit } from '../ipc/router'
+import { titleBarColors, TITLEBAR_HEIGHT } from '../appMenu'
 
 const BOUNDS_KEY = 'windowBounds'
 
 export function createMainWindow(kernel: Kernel, opts: { hidden?: boolean } = {}): BrowserWindow {
   const saved = kernel.settings.getValue(BOUNDS_KEY, boundsSchema)
+  const mac = process.platform === 'darwin'
+  // The app draws its own title bar in its own colours; Windows and Linux keep the native
+  // minimize / maximize / close buttons as an overlay, macOS keeps its traffic lights.
+  const chrome = titleBarColors(kernel.settings.get().theme, nativeTheme.shouldUseDarkColors)
   const win = new BrowserWindow({
     width: saved?.width ?? 1400,
     height: saved?.height ?? 900,
@@ -18,8 +23,10 @@ export function createMainWindow(kernel: Kernel, opts: { hidden?: boolean } = {}
     minWidth: 900,
     minHeight: 600,
     show: false,
-    autoHideMenuBar: true,
-    backgroundColor: '#0b0d12',
+    autoHideMenuBar: false,
+    titleBarStyle: mac ? 'hiddenInset' : 'hidden',
+    ...(mac ? {} : { titleBarOverlay: { ...chrome, height: TITLEBAR_HEIGHT } }),
+    backgroundColor: chrome.color,
     title: 'Mail City',
     icon: app.isPackaged ? join(process.resourcesPath, 'resources', 'icon.png') : join(app.getAppPath(), 'resources', 'icon.png'),
     webPreferences: {
@@ -31,6 +38,8 @@ export function createMainWindow(kernel: Kernel, opts: { hidden?: boolean } = {}
       spellcheck: true
     }
   })
+  // The menu lives in the app's own title bar; never show the native menu bar (not even on Alt).
+  win.setMenuBarVisibility(false)
   if (saved?.maximized) win.maximize()
 
   // Make sure a remembered position is still on a connected display.

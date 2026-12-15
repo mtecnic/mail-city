@@ -25,6 +25,10 @@ export interface MessageMenuDeps {
   search: (query: string) => void
   /** Open the rule editor prefilled from this message. */
   filterLike: (m: MessageListItem) => void
+  /** Print (or save as PDF) these messages, each starting on a new page. */
+  print: (ids: string[], pdf: boolean) => void
+  /** Print (or save as PDF) the whole conversation this message belongs to. */
+  printConversation: (m: MessageListItem, pdf: boolean) => void
 }
 
 export function snoozePresets(): [string, Date][] {
@@ -68,6 +72,15 @@ export function messageMenu(selected: MessageListItem[], deps: MessageMenuDeps):
     { type: 'separator' },
     ...(one
       ? [
+          { label: 'Print…', shortcut: 'Ctrl+P', onSelect: () => deps.print([one.id], false) },
+          { label: 'Save as PDF…', onSelect: () => deps.print([one.id], true) },
+          ...(one.threadCount > 1
+            ? [
+                { label: `Print conversation (${one.threadCount})…`, onSelect: () => deps.printConversation(one, false) },
+                { label: 'Save conversation as PDF…', onSelect: () => deps.printConversation(one, true) }
+              ]
+            : []),
+          { type: 'separator' as const },
           { label: `Search mail from ${one.from.name || one.from.address}`, onSelect: () => deps.search(`from:${one.from.address}`) },
           { label: 'Filter messages like this…', onSelect: () => deps.filterLike(one) },
           { type: 'separator' as const },
@@ -78,6 +91,13 @@ export function messageMenu(selected: MessageListItem[], deps: MessageMenuDeps):
           { type: 'separator' as const }
         ]
       : []),
+    ...(one
+      ? []
+      : [
+          { label: `Print ${selected.length} messages…`, onSelect: () => deps.print(ids, false) },
+          { label: `Save ${selected.length} messages as PDF…`, onSelect: () => deps.print(ids, true) },
+          { type: 'separator' as const }
+        ]),
     { label: 'Delete', shortcut: '#', danger: true, onSelect: () => deps.actions.del(ids) }
   ]
 }

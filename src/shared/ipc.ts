@@ -33,6 +33,38 @@ export const ContactSchema = z.object({
 export const SavedSearchSchema = z.object({ id: z.string(), name: z.string(), query: z.string() })
 export const SavedSearchesSchema = z.array(SavedSearchSchema).default([])
 
+/** Actions the application menu (File / Edit / View / Message / Help) asks the renderer to run. */
+export const AppCommandSchema = z.enum([
+  'compose',
+  'print',
+  'printPdf',
+  'saveSource',
+  'find',
+  'settings',
+  'backup',
+  'checkUpdates',
+  'toggleSidebar',
+  'toggleAssistant',
+  'shortcuts',
+  'reply',
+  'replyAll',
+  'forward',
+  'archive',
+  'delete',
+  'markRead',
+  'markUnread',
+  'star',
+  'move',
+  'snooze',
+  'junk',
+  'viewSource'
+])
+export type AppCommand = z.output<typeof AppCommandSchema>
+/** Top-level menus shown in the title bar. */
+export const TopMenuSchema = z.enum(['File', 'Edit', 'View', 'Message', 'Help'])
+export type TopMenu = z.output<typeof TopMenuSchema>
+const PrintRequestSchema = z.object({ html: z.string().max(40_000_000), title: z.string().max(300) })
+
 export function defineChannel<I extends z.ZodTypeAny, O extends z.ZodTypeAny>(input: I, output: O) {
   return { input, output }
 }
@@ -229,6 +261,12 @@ export const channels = {
   'update.check': defineChannel(z.void(), z.void()),
   'update.install': defineChannel(z.void(), z.void()),
   'app.openLogs': defineChannel(z.void(), z.void()),
+  /** Open one of the application menu's submenus under a title bar button. */
+  'app.menu.popup': defineChannel(z.object({ menu: TopMenuSchema, x: z.number(), y: z.number() }), z.void()),
+  /** Print a prepared, already-sanitized page through the system print dialog. */
+  'print.html': defineChannel(PrintRequestSchema, z.object({ ok: z.boolean(), error: z.string().optional() })),
+  /** Save a prepared page as a PDF file (asks where). */
+  'print.pdf': defineChannel(PrintRequestSchema, z.object({ ok: z.boolean(), path: z.string().optional(), error: z.string().optional() })),
   /** Passphrase-encrypted backup of accounts, secrets, settings and keys (never the mail cache). */
   'backup.export': defineChannel(z.object({ passphrase: z.string() }), z.object({ ok: z.boolean(), path: z.string().optional(), header: BackupHeaderSchema.optional() })),
   'backup.inspect': defineChannel(z.void(), z.object({ path: z.string(), header: BackupHeaderSchema }).nullable()),
@@ -324,6 +362,8 @@ export const events = {
   'unread.changed': z.object({ total: z.number() }),
   'app.mailto': MailtoSchema,
   'app.compose': z.void(),
+  /** A menu item asked for an action (see AppCommandSchema). */
+  'app.command': z.object({ command: AppCommandSchema }),
   /** Search mail for this text (native "Search mail for…" on a selection). */
   'app.search': z.object({ query: z.string() }),
   'app.openSettings': z.void(),

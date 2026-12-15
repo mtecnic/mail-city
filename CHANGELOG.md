@@ -11,6 +11,8 @@
 
 ### Interface
 
+- Print and Save as PDF from the right-click menu, for one message, a whole conversation or several selected messages; `Ctrl+P` prints the selection.
+- A title bar in the app's own colours (following light and dark mode) with File / Edit / View / Message / Help menus and `Alt` access keys, replacing Electron's developer menu. New shortcuts: `Ctrl+N`, `Ctrl+F`, `Ctrl+,`, zoom.
 - Native right-click menus: Cut, Copy, Paste and spelling suggestions in text fields; Copy and *Search mail for…* on selected text; open, copy or save links and images inside messages.
 - Resizable sidebar, message list and assistant (drag the edge, double-click to reset), a collapsible icon-rail sidebar (`Ctrl+Shift+S`), and drag-to-reorder accounts; all remembered.
 - Toasts with Undo for archive, delete, move and junk; undoing before the server sees the change cancels it. Permanent deletes ask first. Sent and failed-send confirmations.
