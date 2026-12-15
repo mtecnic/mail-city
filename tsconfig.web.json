@@ -8,7 +8,8 @@
     "src/shared/**/*",
     "tests/unit/sanitize.test.ts",
     "tests/unit/layout.test.ts",
-    "tests/unit/undoBookkeeping.test.ts"
+    "tests/unit/undoBookkeeping.test.ts",
+    "tests/unit/print.test.ts"
   ],
   "compilerOptions": {
     "composite": true,

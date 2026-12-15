@@ -100,4 +100,17 @@ describe('Mail City smoke', () => {
     await page.keyboard.press('Escape')
     await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
   })
+
+  it('draws its own title bar with the five menus and hides the native menu bar', async () => {
+    const bar = page.locator('header').first()
+    for (const m of ['File', 'Edit', 'View', 'Message', 'Help']) {
+      await expect.poll(() => bar.getByRole('button', { name: m, exact: true }).count()).toBe(1)
+    }
+    const native = await app.evaluate(({ BrowserWindow, Menu }) => ({
+      menuBarVisible: BrowserWindow.getAllWindows()[0]!.isMenuBarVisible(),
+      topLevel: Menu.getApplicationMenu()?.items.map((i) => i.label) ?? []
+    }))
+    expect(native.menuBarVisible).toBe(false)
+    expect(native.topLevel).toEqual(['File', 'Edit', 'View', 'Message', 'Help'])
+  })
 })

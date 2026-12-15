@@ -12,6 +12,8 @@ import type { McpHttpServer } from '../mcpHttp'
 import { getMcpSettings, setMcpSettings } from '@kernel/ai/mcp/McpBridge'
 import type { McpSettingsPatch } from '@shared/schemas/mcp'
 import { handle, emit } from './router'
+import { popupTopMenu } from '../appMenu'
+import { printHtml, savePdf } from '../print'
 import { SavedSearchesSchema } from '@shared/ipc'
 import { exportBackup, importBackup } from '@kernel/backup/Backup'
 import { encryptBackup, decryptBackup, readBackupHeader } from '@kernel/backup/crypto'
@@ -202,6 +204,12 @@ export function registerIpc(kernel: Kernel): void {
   handle('update.status', () => currentUpdateStatus())
   handle('update.check', () => checkForUpdates())
   handle('update.install', () => installUpdateNow())
+  handle('app.menu.popup', ({ menu, x, y }) => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    if (win) popupTopMenu(win, menu, x, y)
+  })
+  handle('print.html', ({ html }) => printHtml(html))
+  handle('print.pdf', ({ html, title }) => savePdf(html, title, BrowserWindow.getFocusedWindow()))
   handle('app.openLogs', async () => {
     await shell.openPath(app.getPath('logs'))
   })

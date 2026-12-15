@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Notification, safeStorage, shell, powerMonitor } from 'electron'
+import { app, BrowserWindow, Notification, nativeTheme, safeStorage, shell, powerMonitor } from 'electron'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import log from 'electron-log/main'
 import { join } from 'node:path'
@@ -18,6 +18,7 @@ import { runMcpStdio } from './mcpStdio'
 import { McpHttpServer } from './mcpHttp'
 import { getMcpSettings } from '@kernel/ai/mcp/McpBridge'
 import { setMcpHttp, getMcpHttp } from './ipc'
+import { installAppMenu, titleBarColors, TITLEBAR_HEIGHT, REPO_URL } from './appMenu'
 
 // ---- logging -------------------------------------------------------------
 log.initialize()
@@ -104,7 +105,43 @@ else if (!app.requestSingleInstanceLock()) {
     kernel.settings.on('changed', (s) => applyLoginItem(s.launchAtLogin))
 
     const hidden = process.argv.includes('--hidden')
-    createMainWindow(kernel, { hidden })
+    const mainWindow = createMainWindow(kernel, { hidden })
+
+    // Application menu (shown through the themed title bar) and title bar colours, kept in step
+    // with the Theme and Density settings and with the system theme.
+    app.setAboutPanelOptions({ applicationName: 'Mail City', applicationVersion: app.getVersion(), copyright: 'MIT License', website: REPO_URL })
+    const km = kernel
+    const refreshChrome = () => {
+      const st = km.settings.get()
+      installAppMenu(
+        { theme: st.theme, density: st.density, dev: !app.isPackaged, platform: process.platform },
+        {
+          command: (command) => {
+            showMainWindow()
+            emit('app.command', { command })
+          },
+          setTheme: (theme) => km.settings.set({ theme }),
+          setDensity: (density) => km.settings.set({ density }),
+          openLogs: () => void shell.openPath(app.getPath('logs')),
+          openExternal: (url) => void shell.openExternal(url),
+          about: () => app.showAboutPanel(),
+          quit: () => {
+            ;(app as typeof app & { isQuitting?: boolean }).isQuitting = true
+            app.quit()
+          }
+        }
+      )
+      if (process.platform !== 'darwin' && !mainWindow.isDestroyed()) {
+        try {
+          mainWindow.setTitleBarOverlay({ ...titleBarColors(st.theme, nativeTheme.shouldUseDarkColors), height: TITLEBAR_HEIGHT })
+        } catch {
+          /* overlay not supported on this platform */
+        }
+      }
+    }
+    refreshChrome()
+    kernel.settings.on('changed', refreshChrome)
+    nativeTheme.on('updated', refreshChrome)
     createTray(kernel, {
       compose: () => {
         showMainWindow()

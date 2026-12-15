@@ -11,6 +11,7 @@ import { useComposeActions } from '@renderer/features/compose/useComposeActions'
 import { useMessageList, useMailActions, useFolders } from './hooks'
 import { messageMenu, type MessageMenuDeps } from './menus'
 import { DND_TYPE } from './Sidebar'
+import { usePrint } from './usePrint'
 import type { MessageListItem } from '@shared/schemas/mail'
 
 /** Everything the message menu / shortcuts need, shared by list, reading pane and MailView. */
@@ -20,6 +21,7 @@ export function useMessageMenuDeps(): MessageMenuDeps {
   const actions = useMailActions()
   const compose = useComposeActions()
   const { selectMessage, setSourceMessageId, setMailbox, setRuleDraft, openSettings } = useUi()
+  const printer = usePrint()
   const snooze = useMutation({
     mutationFn: (v: { ids: string[]; until: Date }) => invoke('messages.snooze', { ids: v.ids, until: v.until.toISOString() }),
     onSuccess: () => {
@@ -55,9 +57,11 @@ export function useMessageMenuDeps(): MessageMenuDeps {
       filterLike: (m) => {
         setRuleDraft({ name: `From ${m.from.name || m.from.address}`, conditions: { match: 'all', items: [{ field: 'from', op: 'contains', value: m.from.address }] }, actions: [{ type: 'markRead' }], accountIds: [m.accountId] })
         openSettings('rules')
-      }
+      },
+      print: (ids, pdf) => void printer.print(ids, { mode: ids.length > 1 ? 'separate' : 'conversation', pdf }),
+      printConversation: (m, pdf) => (m.threadId ? void printer.printConversation(m.threadId, m.id, { pdf }) : void printer.print([m.id], { mode: 'conversation', pdf }))
     }),
-    [folders.data, actions.setFlags, actions.archive, actions.del, actions.move, actions.junk, compose, snooze, selectMessage, setSourceMessageId, setMailbox, setRuleDraft, openSettings]
+    [folders.data, actions.setFlags, actions.archive, actions.del, actions.move, actions.junk, compose, snooze, selectMessage, setSourceMessageId, setMailbox, setRuleDraft, openSettings, printer]
   )
 }
 
