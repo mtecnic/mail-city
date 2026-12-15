@@ -8,11 +8,13 @@ import { RulesSettings } from './RulesSettings'
 import { ContactsSettings } from './ContactsSettings'
 import { AiSettings } from './AiSettings'
 import { McpSettings } from './McpSettings'
+import { WebAccessSettings } from './WebAccessSettings'
 
 const SECTIONS = [
   { id: 'accounts', label: 'Accounts' },
   { id: 'ai', label: 'AI' },
   { id: 'mcp', label: 'MCP / agents' },
+  { id: 'web', label: 'Web access' },
   { id: 'identities', label: 'Identities & signatures' },
   { id: 'rules', label: 'Rules' },
   { id: 'contacts', label: 'Contacts' },
@@ -41,6 +43,7 @@ export function SettingsPage({ onBack, initial = 'accounts' }: { onBack: () => v
           {section === 'accounts' && <AccountsSettings />}
           {section === 'ai' && <AiSettings />}
           {section === 'mcp' && <McpSettings />}
+          {section === 'web' && <WebAccessSettings />}
           {section === 'identities' && <IdentitiesSettings />}
           {section === 'rules' && <RulesSettings />}
           {section === 'contacts' && <ContactsSettings />}

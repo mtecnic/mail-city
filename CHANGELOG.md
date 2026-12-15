@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+### Web access: your mail from your phone
+
+- Mail City can serve itself over HTTPS (port 4445 by default) so a phone or another computer can use it like webmail, straight from your PC.
+- No passwords: a device needs a certificate issued by Mail City (checked during the TLS handshake, so nothing answers without it) and a passkey created on that device. Sessions are bound to the certificate; devices can be revoked at once; repeated failed sign-ins lock the device for 15 minutes; sign-ins are logged.
+- Server certificate from Let's Encrypt (issued and renewed automatically) or your own files.
+- Settings → Web access: domain and port, certificate, status, devices (add, save or email the certificate file with a one-time password, allow passkey setup, revoke) and sign-in activity.
+- In the browser: a phone layout with the list, one message at a time, a folder drawer and a full-screen composer; uploads, attachment downloads, search, the assistant and printing. Account sign-in, backups, AI keys, MCP and web access settings stay on the PC.
+- Narrow windows on the PC use the same single-pane layout.
+
 ## 1.0.1
 
 - Fix: error dialogs after the computer sleeps. Dead connections raised an unhandled event that Electron showed as a modal box, once per error and account. Connection errors are now handled, and a safety net logs anything unexpected instead of showing a dialog.

@@ -1,6 +1,7 @@
+import { isWeb } from '@renderer/lib/platform'
 import { useState, type DragEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ChevronDown, ChevronRight, File, Folder as FolderIcon, Inbox, Mail, PenSquare, Plus, RefreshCw, Send, Settings, Star, Trash2, AlertOctagon, Clock, AlarmClock, Search, Sparkles, Bot, MoreHorizontal, PanelLeftClose, PanelLeftOpen, GripVertical, type LucideIcon } from 'lucide-react'
+import { Archive, ChevronDown, ChevronRight, File, Folder as FolderIcon, Inbox, Mail, PenSquare, Plus, RefreshCw, Send, Settings, Star, Trash2, AlertOctagon, Clock, AlarmClock, Search, Sparkles, Bot, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, GripVertical, type LucideIcon } from 'lucide-react'
 import { invoke, useMailEvent } from '@renderer/lib/api'
 import { Button, cn } from '@renderer/components/ui'
 import { useContextMenu } from '@renderer/components/ContextMenu'
@@ -17,7 +18,7 @@ const SPECIAL_ICON: Record<string, LucideIcon> = { inbox: Inbox, sent: Send, dra
 export const DND_TYPE = 'application/x-mailcity-messages'
 const ACCOUNT_DND = 'application/x-mailcity-account'
 
-export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccount: () => void; onSettings: () => void; onAssistant: () => void }) {
+export function Sidebar({ onAddAccount, onSettings, onAssistant, drawer = false }: { onAddAccount: () => void; onSettings: () => void; onAssistant: () => void; /** Phone layout: shown as a full-height drawer, never collapsed. */ drawer?: boolean }) {
   const qc = useQueryClient()
   const accounts = useQuery({ queryKey: ['accounts.list'], queryFn: () => invoke('accounts.list') })
   const folders = useFolders()
@@ -79,7 +80,7 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
     actions.move.mutate({ ids, toFolderId: f.id })
   }
 
-  if (layout.sidebarCollapsed) {
+  if (layout.sidebarCollapsed && !drawer) {
     const rail: [LucideIcon, string, MailboxSelection, string | null, number | undefined][] = [
       [Inbox, 'All inboxes', { kind: 'unified', specialUse: 'inbox' }, 'inbox', unifiedUnread],
       [Sparkles, 'Focused', { kind: 'unified', specialUse: 'focused' }, 'inbox', undefined],
@@ -112,7 +113,7 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
                 title={`${a.displayName} <${a.email}>${a.lastError ? ` · ${a.lastError}` : ''}`}
                 aria-label={a.displayName}
                 onClick={(e) => menu.openAt(e.currentTarget, folderItems)}
-                onContextMenu={(e) => menu.open(e, accountMenu(a, { accounts: accounts.data ?? [], inbox, refresh, openSettings: (tab) => openEditAccount(a.id, tab) }))}
+                onContextMenu={(e) => menu.open(e, accountMenuFor(a, { accounts: accounts.data ?? [], inbox, refresh, openSettings: (tab) => openEditAccount(a.id, tab) }))}
               >
                 <span className="flex size-6 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: a.color, opacity: a.enabled ? 1 : 0.5 }}>
                   {a.displayName.slice(0, 1).toUpperCase()}
@@ -121,16 +122,16 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
               </button>
             )
           })}
-          <RailButton icon={Plus} label="Add account" onClick={onAddAccount} />
+          {!isWeb && <RailButton icon={Plus} label="Add account" onClick={onAddAccount} />}
         </div>
         <RailButton icon={Bot} label="Assistant (Ctrl+J)" onClick={onAssistant} />
-        <RailButton icon={Settings} label="Settings" onClick={onSettings} />
+        <RailButton icon={isWeb ? LogOut : Settings} label={isWeb ? 'Sign out' : 'Settings'} onClick={onSettings} />
       </aside>
     )
   }
 
   return (
-    <aside className="flex shrink-0 flex-col border-r border-border bg-panel text-sm" style={{ width: layout.sidebar }}>
+    <aside className="flex h-full shrink-0 flex-col border-r border-border bg-panel text-sm" style={{ width: drawer ? '100%' : layout.sidebar }}>
       <div className="flex items-center justify-between px-3 py-2.5">
         <span className="flex items-center gap-2 font-semibold">
           <Mail className="size-4 text-accent" /> Mail City
@@ -139,9 +140,11 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
           <button className="rounded p-1 text-muted hover:bg-hover hover:text-fg" title="Sync all" aria-label="Sync all" onClick={() => invoke('sync.now', {})}>
             <RefreshCw className="size-3.5" />
           </button>
-          <button className="rounded p-1 text-muted hover:bg-hover hover:text-fg" title="Collapse sidebar (Ctrl+Shift+S)" aria-label="Collapse sidebar" onClick={layout.toggleSidebar}>
-            <PanelLeftClose className="size-3.5" />
-          </button>
+          {!drawer && (
+            <button className="rounded p-1 text-muted hover:bg-hover hover:text-fg" title="Collapse sidebar (Ctrl+Shift+S)" aria-label="Collapse sidebar" onClick={layout.toggleSidebar}>
+              <PanelLeftClose className="size-3.5" />
+            </button>
+          )}
         </span>
       </div>
 
@@ -188,7 +191,7 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
           const open = !collapsed[a.id]
           const st = status[a.id]
           const inbox = afolders.find((f) => f.specialUse === 'inbox')
-          const openMenu = (e: React.MouseEvent) => menu.open(e, accountMenu(a, { accounts: accounts.data ?? [], inbox, refresh, openSettings: (tab) => openEditAccount(a.id, tab) }))
+          const openMenu = (e: React.MouseEvent) => menu.open(e, accountMenuFor(a, { accounts: accounts.data ?? [], inbox, refresh, openSettings: (tab) => openEditAccount(a.id, tab) }))
           return (
             <div key={a.id}>
               <div
@@ -222,13 +225,13 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
                 </button>
                 {st?.state === 'syncing' && <RefreshCw className="size-3 shrink-0 animate-spin" />}
                 {!a.enabled && <span className="text-[10px]">paused</span>}
-                <button className="rounded p-0.5 opacity-0 hover:bg-bg group-hover:opacity-100" onClick={(e) => menu.openAt(e.currentTarget, accountMenu(a, { accounts: accounts.data ?? [], inbox, refresh, openSettings: (tab) => openEditAccount(a.id, tab) }))} aria-label="Account menu">
+                <button className="rounded p-0.5 opacity-0 hover:bg-bg group-hover:opacity-100" onClick={(e) => menu.openAt(e.currentTarget, accountMenuFor(a, { accounts: accounts.data ?? [], inbox, refresh, openSettings: (tab) => openEditAccount(a.id, tab) }))} aria-label="Account menu">
                   <MoreHorizontal className="size-3.5" />
                 </button>
               </div>
               {a.lastError && (
-                <button className="mx-1.5 mb-1 block w-[calc(100%-0.75rem)] truncate rounded bg-danger/10 px-2 py-1 text-left text-[11px] text-danger hover:bg-danger/20" title={a.lastError} onClick={() => openEditAccount(a.id, 'signin')}>
-                  Sign-in failed — click to fix
+                <button className="mx-1.5 mb-1 block w-[calc(100%-0.75rem)] truncate rounded bg-danger/10 px-2 py-1 text-left text-[11px] text-danger hover:bg-danger/20" title={a.lastError} onClick={() => !isWeb && openEditAccount(a.id, 'signin')}>
+                  {isWeb ? 'Sign-in failed — fix it on the PC' : 'Sign-in failed — click to fix'}
                 </button>
               )}
               {open && (
@@ -250,9 +253,11 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
           )
         })}
 
-        <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-muted hover:bg-hover hover:text-fg" onClick={onAddAccount}>
-          <Plus className="size-4" /> Add account
-        </button>
+        {!isWeb && (
+          <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-muted hover:bg-hover hover:text-fg" onClick={onAddAccount}>
+            <Plus className="size-4" /> Add account
+          </button>
+        )}
       </nav>
 
       <div className="flex items-center justify-between border-t border-border px-3 py-2 text-xs text-muted">
@@ -261,8 +266,8 @@ export function Sidebar({ onAddAccount, onSettings, onAssistant }: { onAddAccoun
           <button className="rounded p-1 hover:bg-hover hover:text-fg" onClick={onAssistant} aria-label="Assistant" title="Assistant (Ctrl+J)">
             <Bot className="size-4" />
           </button>
-          <button className="rounded p-1 hover:bg-hover hover:text-fg" onClick={onSettings} aria-label="Settings">
-            <Settings className="size-4" />
+          <button className="rounded p-1 hover:bg-hover hover:text-fg" onClick={onSettings} aria-label={isWeb ? 'Sign out' : 'Settings'} title={isWeb ? 'Sign out' : 'Settings'}>
+            {isWeb ? <LogOut className="size-4" /> : <Settings className="size-4" />}
           </button>
         </span>
       </div>
@@ -319,3 +324,6 @@ function RailButton({ icon: Icon, label, active, badge, onClick, onContextMenu }
     </button>
   )
 }
+
+/** Account settings (rename, colour, remove, sign-in) are managed on the PC, not over web access. */
+const accountMenuFor: typeof accountMenu = (...args) => (isWeb ? [] : accountMenu(...args))

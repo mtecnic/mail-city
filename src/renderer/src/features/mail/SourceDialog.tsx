@@ -1,3 +1,4 @@
+import { isWeb } from '@renderer/lib/platform'
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { invoke } from '@renderer/lib/api'
@@ -11,9 +12,9 @@ export function SourceDialog({ messageId, onClose }: { messageId: string | null;
       <div className="flex h-[70vh] flex-col gap-2">
         <div className="flex items-center justify-between text-xs text-muted">
           <span>{src.data ? `${src.data.text.length.toLocaleString()} characters shown` : src.isLoading ? 'Downloading from server…' : 'Source unavailable (account offline?)'}</span>
-          <Button size="sm" variant="ghost" onClick={() => invoke('messages.saveSource', { id: messageId })} disabled={!src.data}>
+          {!isWeb && <Button size="sm" variant="ghost" onClick={() => invoke('messages.saveSource', { id: messageId })} disabled={!src.data}>
             <Download className="size-3.5" /> Save .eml…
-          </Button>
+          </Button>}
         </div>
         {src.isLoading ? (
           <div className="flex flex-1 items-center justify-center">

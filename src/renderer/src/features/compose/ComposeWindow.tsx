@@ -1,3 +1,4 @@
+import { isWeb, pickFiles, useNarrow, webBridge } from '@renderer/lib/platform'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Minus, Paperclip, Send, Trash2, X, Clock } from 'lucide-react'
@@ -9,12 +10,31 @@ import { useCompose, type ComposerState } from '@renderer/store/compose'
 import { RecipientInput, type RecipientField } from './RecipientInput'
 import type { Address } from '@shared/schemas/mail'
 import { useComposeEditor, EditorToolbar, EditorContent } from './Editor'
-import type { DraftInput } from '@shared/schemas/compose'
+import type { DraftAttachment, DraftInput } from '@shared/schemas/compose'
 import { ComposeAiBar } from '@renderer/features/ai/ComposeAiBar'
 
 export function ComposeDock() {
   const composers = useCompose((s) => s.composers)
+  const narrow = useNarrow()
   if (!composers.length) return null
+  if (narrow) {
+    // Phone: the newest open composer fills the screen; minimized ones wait as bars at the bottom.
+    const top = composers.filter((c) => !c.minimized).at(-1)
+    if (top) {
+      return (
+        <div className="fixed inset-0 z-40 flex bg-bg">
+          <ComposeWindow key={top.key} c={top} full />
+        </div>
+      )
+    }
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-stretch gap-1 px-2">
+        {composers.map((c) => (
+          <ComposeWindow key={c.key} c={c} full />
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end justify-end gap-3 px-4">
       {composers.map((c) => (
@@ -24,7 +44,7 @@ export function ComposeDock() {
   )
 }
 
-function ComposeWindow({ c }: { c: ComposerState }) {
+function ComposeWindow({ c, full = false }: { c: ComposerState; full?: boolean }) {
   const qc = useQueryClient()
   const { update, close } = useCompose()
   const [draftId, setDraftId] = useState<string | null>(c.draftId)
@@ -96,12 +116,17 @@ function ComposeWindow({ c }: { c: ComposerState }) {
   })
 
   const pick = useMutation({
-    mutationFn: () => invoke('compose.pickAttachments'),
-    onSuccess: (files) => update(c.key, { attachments: [...c.attachments, ...files] })
+    mutationFn: async () => (isWeb ? uploadFiles(await pickFiles()) : invoke('compose.pickAttachments')),
+    onSuccess: (files) => update(c.key, { attachments: [...c.attachments, ...files] }),
+    onError: (e) => setError(e.message)
   })
   const [dropping, setDropping] = useState(false)
   const dropFiles = useMutation({
-    mutationFn: (paths: string[]) => invoke('compose.importFiles', { paths }),
+    mutationFn: (files: File[]) => {
+      if (isWeb) return uploadFiles(files)
+      const paths = files.map((f) => window.mail.pathForFile(f)).filter(Boolean)
+      return paths.length ? invoke('compose.importFiles', { paths }) : Promise.resolve([])
+    },
     onSuccess: (files) => files.length && update(c.key, { attachments: [...c.attachments, ...files] }),
     onError: (e) => setError(e.message)
   })
@@ -134,7 +159,7 @@ function ComposeWindow({ c }: { c: ComposerState }) {
 
   if (c.minimized) {
     return (
-      <div className="pointer-events-auto flex w-64 cursor-pointer items-center justify-between rounded-t-lg border border-border bg-panel px-3 py-2 text-sm shadow-lg" onClick={() => update(c.key, { minimized: false })}>
+      <div className={cn('pointer-events-auto flex cursor-pointer items-center justify-between rounded-t-lg border border-border bg-panel px-3 py-2 text-sm shadow-lg', full ? 'w-full' : 'w-64')} onClick={() => update(c.key, { minimized: false })}>
         <span className="truncate font-medium">{c.subject || 'New message'}</span>
         <button className="rounded p-0.5 hover:bg-hover" onClick={(e) => { e.stopPropagation(); void closeAndKeep() }} aria-label="Close">
           <X className="size-3.5" />
@@ -145,7 +170,7 @@ function ComposeWindow({ c }: { c: ComposerState }) {
 
   return (
     <div
-      className="pointer-events-auto relative flex h-[560px] w-[640px] max-w-[calc(100vw-2rem)] flex-col rounded-t-lg border border-border bg-bg shadow-2xl"
+      className={cn('pointer-events-auto relative flex flex-col bg-bg', full ? 'h-full w-full pb-[env(safe-area-inset-bottom)]' : 'h-[560px] w-[640px] max-w-[calc(100vw-2rem)] rounded-t-lg border border-border shadow-2xl')}
       onKeyDown={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           e.preventDefault()
@@ -167,8 +192,7 @@ function ComposeWindow({ c }: { c: ComposerState }) {
         if (!e.dataTransfer.files.length) return
         e.preventDefault()
         setDropping(false)
-        const paths = [...e.dataTransfer.files].map((f) => window.mail.pathForFile(f)).filter(Boolean)
-        if (paths.length) dropFiles.mutate(paths)
+        dropFiles.mutate([...e.dataTransfer.files])
       }}
     >
       {dropping && (
@@ -295,4 +319,13 @@ function ComposeWindow({ c }: { c: ComposerState }) {
       </div>
     </div>
   )
+}
+
+/** Upload files picked or dropped in a browser (web access) as draft attachments. */
+async function uploadFiles(files: File[]): Promise<DraftAttachment[]> {
+  const web = webBridge()
+  if (!web) return []
+  const out: DraftAttachment[] = []
+  for (const f of files) out.push(await web.upload(f))
+  return out
 }

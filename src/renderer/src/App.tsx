@@ -10,6 +10,7 @@ import { DialogHost } from './components/dialogs'
 import { ToastHost } from './components/toast'
 import { TitleBar } from './components/TitleBar'
 import { useComposeActions } from './features/compose/useComposeActions'
+import { isWeb, webBridge } from './lib/platform'
 
 const ACCOUNT_KEYS = [['accounts.list']]
 
@@ -38,10 +39,17 @@ export function App() {
   )
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden">
-      <TitleBar />
+    <div className="flex h-dvh w-screen flex-col overflow-hidden">
+      {!isWeb && <TitleBar />}
       <div className="min-h-0 flex-1">
-        {settingsOpen ? <SettingsPage key={settingsSection ?? 'default'} initial={settingsSection ?? undefined} onBack={() => setSettingsOpen(false)} /> : <MailView onSettings={() => setSettingsOpen(true)} />}
+        {isWeb ? (
+          // Over web access, Settings stay on the PC; the gear becomes Sign out.
+          <MailView onSettings={() => void webBridge()?.logout()} />
+        ) : settingsOpen ? (
+          <SettingsPage key={settingsSection ?? 'default'} initial={settingsSection ?? undefined} onBack={() => setSettingsOpen(false)} />
+        ) : (
+          <MailView onSettings={() => setSettingsOpen(true)} />
+        )}
       </div>
       <McpConfirmToasts />
       <ContextMenuHost />

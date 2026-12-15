@@ -9,9 +9,20 @@ import type { ChannelName, ChannelInput, ChannelOutput, EventName, EventPayload 
 export interface MailApi {
   invoke<C extends ChannelName>(channel: C, ...args: ChannelInput<C> extends void ? [] : [ChannelInput<C>]): Promise<ChannelOutput<C>>
   on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void
-  platform: NodeJS.Platform
+  /** 'web' when the app runs in a browser over web access (see src/main/web). */
+  platform: NodeJS.Platform | 'web'
   /** Filesystem path of a File from a drag-and-drop (empty string when it has none). */
   pathForFile(file: File): string
+  /** Only in a browser over web access. */
+  web?: WebBridge
+}
+
+export interface WebBridge {
+  /** Upload a file as a draft attachment. */
+  upload(file: File): Promise<{ path: string; filename: string; size: number; mimeType: string }>
+  /** Where the browser can fetch an attachment (inline view, or as a download). */
+  attachmentUrl(id: string, download?: boolean): string
+  logout(): Promise<void>
 }
 
 const api: MailApi = {

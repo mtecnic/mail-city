@@ -1,3 +1,4 @@
+import { isWeb, openExternal } from '@renderer/lib/platform'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Sparkles, ShieldAlert, CalendarPlus, Package, Receipt, ListTodo, Link as LinkIcon, MailMinus, Loader2, ChevronDown, ChevronUp } from 'lucide-react'
@@ -38,7 +39,16 @@ export function MessageAiPanel({ m }: { m: MessageDetail }) {
   const doExtract = useMutation({ mutationFn: () => invoke('ai.extract', { messageId: m.id }), onSuccess: () => qc.invalidateQueries({ queryKey: ['message', m.id] }) })
   const phishing = useMutation({ mutationFn: () => invoke('ai.phishing', { messageId: m.id }), onSuccess: setPhish })
   const unsub = useQuery({ queryKey: ['unsub', m.id], queryFn: () => invoke('ai.unsubscribe.options', { messageId: m.id }), enabled: !!m.listUnsubscribe || /unsubscribe/i.test(m.textHtml ?? '') })
-  const runUnsub = useMutation({ mutationFn: (url: string) => invoke('ai.unsubscribe.run', { messageId: m.id, url }) })
+  const runUnsub = useMutation({
+    mutationFn: async (url: string) => {
+      // Over web access an unsubscribe page opens in this browser rather than on the PC.
+      if (isWeb && unsub.data?.find((o) => o.url === url)?.kind === 'link') {
+        openExternal(url, async () => {})
+        return { ok: true, method: 'link' }
+      }
+      return invoke('ai.unsubscribe.run', { messageId: m.id, url })
+    }
+  })
 
   const useReply = async (text: string) => {
     await reply(m.id, 'reply')
@@ -102,10 +112,10 @@ export function MessageAiPanel({ m }: { m: MessageDetail }) {
           {hasItems && (
             <div className="flex flex-wrap gap-1.5">
               {extract!.events?.map((e, i) => (
-                <Chip key={`e${i}`} icon={CalendarPlus} label={`${e.title} · ${fmtDate(e.start)}`} onClick={() => invoke('ai.extract.saveIcs', { messageId: m.id, index: i })} title="Save .ics" />
+                <Chip key={`e${i}`} icon={CalendarPlus} label={`${e.title} · ${fmtDate(e.start)}`} onClick={isWeb ? undefined : () => invoke('ai.extract.saveIcs', { messageId: m.id, index: i })} title={isWeb ? undefined : 'Save .ics'} />
               ))}
               {extract!.tracking?.map((t, i) => (
-                <Chip key={`t${i}`} icon={Package} label={`${t.carrier ?? 'Tracking'} ${t.number}`} onClick={() => t.url && invoke('app.openExternal', { url: t.url })} />
+                <Chip key={`t${i}`} icon={Package} label={`${t.carrier ?? 'Tracking'} ${t.number}`} onClick={() => t.url && openExternal(t.url, (url) => invoke('app.openExternal', { url }))} />
               ))}
               {extract!.amounts?.map((a, i) => (
                 <Chip key={`a${i}`} icon={Receipt} label={`${a.label}: ${a.amount} ${a.currency}${a.due ? ` due ${fmtDate(a.due)}` : ''}`} />
@@ -114,7 +124,7 @@ export function MessageAiPanel({ m }: { m: MessageDetail }) {
                 <Chip key={`k${i}`} icon={ListTodo} label={`${t.text}${t.due ? ` · ${fmtDate(t.due)}` : ''}`} />
               ))}
               {extract!.links?.slice(0, 3).map((l, i) => (
-                <Chip key={`l${i}`} icon={LinkIcon} label={l.label} onClick={() => invoke('app.openExternal', { url: l.url })} />
+                <Chip key={`l${i}`} icon={LinkIcon} label={l.label} onClick={() => openExternal(l.url, (url) => invoke('app.openExternal', { url }))} />
               ))}
             </div>
           )}

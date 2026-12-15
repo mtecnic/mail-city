@@ -27,7 +27,7 @@ const useMenuStore = create<MenuState>((set) => ({
   x: 0,
   y: 0,
   items: [],
-  show: (x, y, items) => set({ open: true, x, y, items }),
+  show: (x, y, items) => (items.length ? set({ open: true, x, y, items }) : set({ open: false, items: [] })),
   hide: () => set({ open: false, items: [] })
 }))
 

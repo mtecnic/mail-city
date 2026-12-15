@@ -1,3 +1,4 @@
+import { isWeb } from '@renderer/lib/platform'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, RefreshCw, X } from 'lucide-react'
@@ -51,7 +52,7 @@ export function AppEvents() {
         setMailbox({ kind: 'outbox' })
       })
     ]
-    void invoke('app.pendingMailto').then((req) => req && openMailto(req))
+    if (!isWeb) void invoke('app.pendingMailto').then((req) => req && openMailto(req))
     return () => offs.forEach((off) => off())
   }, [qc, open, newMessage, setMailbox, selectMessage, setSettingsOpen])
 
@@ -66,7 +67,8 @@ export function UpdateBanner() {
     if (initial.data) setStatus(initial.data)
   }, [initial.data])
   useEffect(() => onEvent('update.status', (s) => { setStatus(s); setDismissed(false) }), [])
-  if (dismissed) return null
+  // Updates are installed on the PC, not from a browser.
+  if (dismissed || isWeb) return null
   if (status.state === 'downloaded') {
     return (
       <div className="flex items-center gap-3 border-b border-border bg-accent/10 px-4 py-1.5 text-xs">

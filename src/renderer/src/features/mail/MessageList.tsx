@@ -1,3 +1,4 @@
+import { isWeb } from '@renderer/lib/platform'
 import { useEffect, useMemo, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -54,10 +55,12 @@ export function useMessageMenuDeps(): MessageMenuDeps {
       viewSource: (id) => setSourceMessageId(id),
       open: (id) => selectMessage(id),
       search: (query) => setMailbox({ kind: 'search', query, within: null }),
-      filterLike: (m) => {
-        setRuleDraft({ name: `From ${m.from.name || m.from.address}`, conditions: { match: 'all', items: [{ field: 'from', op: 'contains', value: m.from.address }] }, actions: [{ type: 'markRead' }], accountIds: [m.accountId] })
-        openSettings('rules')
-      },
+      filterLike: isWeb
+        ? undefined
+        : (m) => {
+            setRuleDraft({ name: `From ${m.from.name || m.from.address}`, conditions: { match: 'all', items: [{ field: 'from', op: 'contains', value: m.from.address }] }, actions: [{ type: 'markRead' }], accountIds: [m.accountId] })
+            openSettings('rules')
+          },
       print: (ids, pdf) => void printer.print(ids, { mode: ids.length > 1 ? 'separate' : 'conversation', pdf }),
       printConversation: (m, pdf) => (m.threadId ? void printer.printConversation(m.threadId, m.id, { pdf }) : void printer.print([m.id], { mode: 'conversation', pdf }))
     }),
