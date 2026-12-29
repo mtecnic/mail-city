@@ -45,7 +45,19 @@ export const MessageListItemSchema = z.object({
   aiPriority: z.number().nullable(),
   threadCount: z.number(),
   threadUnread: z.number(),
-  snoozedUntil: z.string().nullable()
+  snoozedUntil: z.string().nullable(),
+  /**
+   * Set when the list is grouped by conversation: this row stands for every message of the
+   * thread inside the listed mailbox (`members`, newest first, each email once). Actions on the
+   * row apply to all of them.
+   */
+  conversation: z
+    .object({
+      members: z.array(z.object({ id: z.string(), folderId: z.string() })),
+      unread: z.number(),
+      flagged: z.boolean()
+    })
+    .optional()
 })
 export type MessageListItem = z.output<typeof MessageListItemSchema>
 
@@ -60,7 +72,9 @@ export const ListMessagesQuerySchema = z.object({
   threadId: z.string().optional(),
   snoozedOnly: z.boolean().optional(),
   /** AI "Focused": priority ≥ 2 or category primary/needs_reply (untriaged mail is included). */
-  focusedOnly: z.boolean().optional()
+  focusedOnly: z.boolean().optional(),
+  /** One row per conversation (its newest matching message) instead of one per message. */
+  threads: z.boolean().optional()
 })
 
 export const AttachmentSchema = z.object({

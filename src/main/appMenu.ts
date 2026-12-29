@@ -23,6 +23,8 @@ export function titleBarColors(theme: Theme, systemDark: boolean): { color: stri
 export interface MenuState {
   theme: Theme
   density: Density
+  /** Message list shows one line per conversation. */
+  conversations: boolean
   /** Development build: adds Reload and Developer Tools. */
   dev: boolean
   platform: NodeJS.Platform
@@ -32,6 +34,7 @@ export interface MenuHandlers {
   command(c: AppCommand): void
   setTheme(t: Theme): void
   setDensity(d: Density): void
+  setConversations(on: boolean): void
   openLogs(): void
   openExternal(url: string): void
   about(): void
@@ -97,6 +100,7 @@ export function buildAppMenuTemplate(s: MenuState, h: MenuHandlers): MenuItemCon
         label: 'Density',
         submenu: (['comfortable', 'compact'] as const).map((d) => ({ label: d === 'comfortable' ? 'Comfortable' : 'Compact', type: 'radio' as const, checked: s.density === d, click: () => h.setDensity(d) }))
       },
+      { label: 'Group by conversation', type: 'checkbox', checked: s.conversations, click: () => h.setConversations(!s.conversations) },
       sep,
       { role: 'zoomIn' },
       { role: 'zoomOut' },

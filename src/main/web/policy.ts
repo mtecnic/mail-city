@@ -101,7 +101,7 @@ export const WEB_EVENTS: ReadonlySet<EventName> = new Set<EventName>([
 ])
 
 /** Settings a browser may change (display preferences only). */
-export const WEB_SETTINGS_KEYS: ReadonlySet<string> = new Set(['theme', 'density'])
+export const WEB_SETTINGS_KEYS: ReadonlySet<string> = new Set(['theme', 'density', 'conversations'])
 
 function inside(dir: string, p: string): boolean {
   const root = resolve(dir) + sep

@@ -119,7 +119,7 @@ else if (!app.requestSingleInstanceLock()) {
     const refreshChrome = () => {
       const st = km.settings.get()
       installAppMenu(
-        { theme: st.theme, density: st.density, dev: !app.isPackaged, platform: process.platform },
+        { theme: st.theme, density: st.density, conversations: st.conversations, dev: !app.isPackaged, platform: process.platform },
         {
           command: (command) => {
             showMainWindow()
@@ -127,6 +127,7 @@ else if (!app.requestSingleInstanceLock()) {
           },
           setTheme: (theme) => km.settings.set({ theme }),
           setDensity: (density) => km.settings.set({ density }),
+          setConversations: (conversations) => km.settings.set({ conversations }),
           openLogs: () => void shell.openPath(app.getPath('logs')),
           openExternal: (url) => void shell.openExternal(url),
           about: () => app.showAboutPanel(),

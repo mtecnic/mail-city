@@ -17,7 +17,7 @@ import { EditAccountDialog } from '@renderer/features/accounts/EditAccountDialog
 import { RestoreBackupDialog } from '@renderer/features/settings/BackupDialogs'
 import { SourceDialog } from './SourceDialog'
 import { useMessageMenuDeps } from './MessageList'
-import { messageMenu } from './menus'
+import { expandRowIds, messageMenu } from './menus'
 import { useContextMenu } from '@renderer/components/ContextMenu'
 import { useQuery } from '@tanstack/react-query'
 import { invoke, onEvent } from '@renderer/lib/api'
@@ -67,7 +67,10 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
    */
   const runCommand = useCallback(
     (cmd: AppCommand) => {
-      const ids = selectedIds.length ? selectedIds : selectedMessageId ? [selectedMessageId] : []
+      const rows = list.data?.pages.flat() ?? []
+      const picked = selectedIds.length ? selectedIds : selectedMessageId ? [selectedMessageId] : []
+      // A conversation row stands for all of its messages in this mailbox.
+      const ids = expandRowIds(rows, picked)
       const one = selectedMessageId
       switch (cmd) {
         case 'compose':
@@ -88,7 +91,7 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
         case 'delete':
           return actions.del.mutate(ids, { onSuccess: () => selectMessage(null) })
         case 'star':
-          return actions.setFlags.mutate({ ids, flags: { flagged: true } })
+          return actions.setFlags.mutate({ ids: picked, flags: { flagged: true } })
         case 'markUnread':
           return actions.setFlags.mutate({ ids, flags: { seen: false } })
         case 'markRead':
@@ -97,10 +100,10 @@ export function MailView({ onSettings }: { onSettings: () => void }) {
           return deps.actions.junk({ ids, junk: true })
         case 'print':
         case 'printPdf':
-          return void printer.print(ids, { mode: ids.length > 1 ? 'separate' : 'conversation', pdf: cmd === 'printPdf' })
+          return void printer.print(picked, { mode: picked.length > 1 ? 'separate' : 'conversation', pdf: cmd === 'printPdf' })
         case 'move':
         case 'snooze': {
-          const items = (list.data?.pages.flat() ?? []).filter((m) => ids.includes(m.id))
+          const items = rows.filter((m) => picked.includes(m.id))
           const sub = messageMenu(items, deps).find((i) => 'label' in i && i.label === (cmd === 'move' ? 'Move to…' : 'Snooze…')) as { submenu?: unknown } | undefined
           const entries = sub && typeof sub.submenu === 'function' ? (sub.submenu as () => never[])() : ((sub?.submenu as never[]) ?? [])
           const anchor = document.querySelector('[data-index]') as HTMLElement | null

@@ -121,4 +121,52 @@ describe('MessageStore', () => {
     expect(copies.map((m) => m.id)).toEqual([moved.id])
     expect(k.store.getMessage(moved.id)!.uid).toBe(60)
   })
+
+  it('groups the list into one row per conversation, newest message first, across pages', () => {
+    const d = (n: number) => new Date(Date.UTC(2026, 0, n))
+    // Thread A: three inbox messages (two unread). Thread B: one. A Sent reply to A is outside the inbox.
+    const sent = k.store.upsertFolder({ id: 'fld_sent', accountId, path: 'Sent', name: 'Sent', delimiter: '/', specialUse: 'sent', subscribed: true, sortOrder: 2 }).id
+    const a1 = k.store.upsertHeader(accountId, inboxId, header(1, { flags: new Set(['\\Seen']), envelope: { messageId: '<a1@x>', date: d(1) } }))
+    const a2 = k.store.upsertHeader(accountId, inboxId, header(2, { envelope: { messageId: '<a2@x>', subject: 'Re: Hello', inReplyTo: '<a1@x>', date: d(3) } }))
+    const b1 = k.store.upsertHeader(accountId, inboxId, header(3, { flags: new Set(['\\Flagged']), envelope: { messageId: '<b1@x>', subject: 'Other', date: d(4) } }))
+    const a3 = k.store.upsertHeader(accountId, inboxId, header(4, { envelope: { messageId: '<a3@x>', subject: 'Re: Hello', inReplyTo: '<a2@x>', date: d(5) } }))
+    k.store.upsertHeader(accountId, sent, header(5, { flags: new Set(['\\Seen']), envelope: { messageId: '<a4@x>', subject: 'Re: Hello', inReplyTo: '<a3@x>', date: d(6) } }))
+
+    // Ungrouped: one row per message, as before.
+    expect(k.store.list({ specialUse: 'inbox' })).toHaveLength(4)
+
+    const rows = k.store.list({ specialUse: 'inbox', threads: true })
+    expect(rows.map((m) => m.id)).toEqual([a3.id, b1.id])
+    const ids = (m: (typeof rows)[number]) => m.conversation!.members.map((x) => x.id)
+    expect(ids(rows[0]!)).toEqual([a3.id, a2.id, a1.id])
+    expect(rows[0]!.conversation).toMatchObject({ unread: 2, flagged: false })
+    expect(rows[0]!.conversation!.members.every((x) => x.folderId === inboxId)).toBe(true)
+    expect(rows[0]!.threadCount).toBe(4)
+    expect(ids(rows[1]!)).toEqual([b1.id])
+    expect(rows[1]!.conversation).toMatchObject({ unread: 1, flagged: true })
+
+    // Paging by date never brings a conversation back with an older message.
+    const page1 = k.store.list({ specialUse: 'inbox', threads: true, limit: 1 })
+    expect(page1.map((m) => m.id)).toEqual([a3.id])
+    const page2 = k.store.list({ specialUse: 'inbox', threads: true, limit: 1, before: page1[0]!.date })
+    expect(page2.map((m) => m.id)).toEqual([b1.id])
+    expect(k.store.list({ specialUse: 'inbox', threads: true, limit: 1, before: page2[0]!.date })).toEqual([])
+
+    // Filters apply before grouping: unread-only shows the newest unread message of each thread.
+    const unread = k.store.list({ specialUse: 'inbox', threads: true, unreadOnly: true })
+    expect(unread.map((m) => m.id)).toEqual([a3.id, b1.id])
+    expect(ids(unread[0]!)).toEqual([a3.id, a2.id])
+  })
+
+  it('groups Gmail copies of one email into a single conversation row', () => {
+    const work = k.store.upsertFolder({ id: 'fld_work', accountId, path: 'Work', name: 'Work', delimiter: '/', subscribed: true, sortOrder: 3 }).id
+    const gm = { threadId: '888' }
+    const inbox = k.store.upsertHeader(accountId, inboxId, header(1, { ...gm, envelope: { messageId: '<g@x>' } }))
+    k.store.upsertHeader(accountId, work, header(2, { ...gm, envelope: { messageId: '<g@x>' } }))
+    // Across folders (no folder filter) the two stored copies are one email in one row.
+    const rows = k.store.list({ threads: true })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.conversation!.members.map((x) => x.id)).toEqual([rows[0]!.id])
+    expect(k.store.list({ folderId: inboxId, threads: true }).map((m) => m.id)).toEqual([inbox.id])
+  })
 })
