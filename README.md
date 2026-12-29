@@ -59,8 +59,9 @@ Every claim in this README was checked against the code in a line-by-line audit.
 
 - **Three-pane layout**: sidebar, virtualized message list, reading pane, plus an optional assistant panel.
 - **Views**: All inboxes, Focused (AI triage), Starred, All sent, All drafts, Snoozed, Outbox & local drafts, saved searches, and every folder of every account with unread counts.
+- **One line per conversation**: every list (All inboxes, Focused, Starred, Snoozed and each folder) shows a thread once, as its newest message there, with the thread count, bold while any message is unread and starred if any is. Archive, delete, move, junk, read / unread and snooze on that line apply to the whole conversation in that mailbox. Turn it off in View → *Group by conversation* or Settings → General to list every message.
 - **Message list**: sender avatars, thread counts, attachment and AI badges (urgent, category, needs reply), hover-to-star, row checkboxes that tick without opening the message, select-all, Ctrl/Shift-click multi-select, a bulk toolbar (mark read, archive, move, junk, delete) and **drag & drop** onto folders.
-- **Conversation view**: a thread opens as a stack of messages, oldest first, with the selected and unread messages expanded and the rest collapsed to one line. Click a header or press `Enter` to expand or collapse; the toolbar and shortcuts act on the highlighted message.
+- **Conversation view**: a thread opens as a stack of messages, oldest first, with the selected and unread messages expanded and the rest collapsed to one line. Click a header or press `Enter` to expand or collapse. Opened from a conversation line, the toolbar's archive, delete, junk, read and snooze act on the whole conversation; star, reply and the message menus act on the highlighted message.
 - **Reading pane**: sanitized HTML in a sandboxed iframe with its own CSP, inline (`cid:`) images resolved locally, **remote images blocked by default** with a one-click load, plain-text messages linkified, attachment chips with open / save-as / copy-image, raw source viewer with "Save .eml", snooze presets, and auto mark-as-read.
 - **Actions**: reply, reply-all, forward, archive, delete (to Trash, or permanently from Trash/Junk), junk / not junk, star, read / unread, move, snooze (later today, tomorrow, this weekend, next week, or pick a date & time), copy link, view source.
 - **Folder management**: create subfolders, rename, delete (system folders protected), mark all read, empty Trash / Junk, sync now.
@@ -254,7 +255,7 @@ Shortcuts pause while a dialog or menu is open, so a stray `e` or `#` never acts
 - **Identities & signatures**: aliases per account, default identity, signatures.
 - **Rules**: natural-language box, ordered rule list with enable / apply-now, full condition and action editor.
 - **Contacts**: search, edit, merge duplicates, vCard import / export.
-- **General**: theme, initial sync window, poll interval, undo-send window, tray, launch at login, notifications and sound, remote-image policy, check for updates, open log folder.
+- **General**: theme, density, group by conversation, initial sync window, poll interval, undo-send window, tray, launch at login, notifications and sound, remote-image policy, check for updates, open log folder.
 
 ## Getting started on Windows
 

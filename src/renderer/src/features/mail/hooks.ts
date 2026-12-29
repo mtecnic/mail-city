@@ -13,22 +13,30 @@ export function useFolders() {
   return useQuery({ queryKey: ['folders'], queryFn: () => invoke('folders.list', {}) })
 }
 
-export function listQueryFor(sel: MailboxSelection): ChannelInput<'messages.list'> {
+/** The list query for a mailbox; `threads` groups it into one row per conversation. */
+export function listQueryFor(sel: MailboxSelection, threads = false): ChannelInput<'messages.list'> {
+  const t = threads ? { threads: true } : {}
   if (sel.kind === 'unified') {
-    if (sel.specialUse === 'flagged') return { flaggedOnly: true, specialUse: 'inbox' }
-    if (sel.specialUse === 'focused') return { focusedOnly: true, specialUse: 'inbox' }
-    return { specialUse: sel.specialUse }
+    if (sel.specialUse === 'flagged') return { flaggedOnly: true, specialUse: 'inbox', ...t }
+    if (sel.specialUse === 'focused') return { focusedOnly: true, specialUse: 'inbox', ...t }
+    return { specialUse: sel.specialUse, ...t }
   }
-  if (sel.kind === 'folder') return { accountId: sel.accountId, folderId: sel.folderId }
-  if (sel.kind === 'snoozed') return { snoozedOnly: true }
+  if (sel.kind === 'folder') return { accountId: sel.accountId, folderId: sel.folderId, ...t }
+  if (sel.kind === 'snoozed') return { snoozedOnly: true, ...t }
   return { limit: 1, folderId: '__none__' }
+}
+
+/** The "Group by conversation" setting (on unless turned off). */
+export function useConversationsSetting(): boolean {
+  const s = useQuery({ queryKey: ['settings'], queryFn: () => invoke('settings.get') })
+  return s.data?.conversations ?? true
 }
 
 const PAGE = 60
 
 export function useMessageList(sel: MailboxSelection) {
   const qc = useQueryClient()
-  const base = listQueryFor(sel)
+  const base = listQueryFor(sel, useConversationsSetting())
   const key = ['messages', base] as const
   useEffect(
     () =>
@@ -76,8 +84,10 @@ export function useThread(threadId: string | null | undefined, preferId?: string
 export function folderOfCached(qc: QueryClient, ids: string[]): Map<string, string> {
   const want = new Set(ids)
   const out = new Map<string, string>()
-  const take = (m: { id?: string; folderId?: string } | null | undefined) => {
+  const take = (m: { id?: string; folderId?: string; conversation?: MessageListItem['conversation'] } | null | undefined) => {
     if (m?.id && m.folderId && want.has(m.id) && !out.has(m.id)) out.set(m.id, m.folderId)
+    // A conversation row also knows where each of its other messages lives.
+    for (const x of m?.conversation?.members ?? []) if (want.has(x.id) && !out.has(x.id)) out.set(x.id, x.folderId)
   }
   for (const [, data] of qc.getQueriesData<unknown>({ queryKey: ['message'] })) take(data as never)
   for (const [, data] of qc.getQueriesData<unknown>({ queryKey: ['thread'] })) for (const m of (data as MessageListItem[] | undefined) ?? []) take(m)

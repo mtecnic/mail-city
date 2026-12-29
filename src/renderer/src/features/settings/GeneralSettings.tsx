@@ -35,6 +35,9 @@ export function GeneralSettings() {
             <option value="compact">Compact</option>
           </Select>
         </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={v.conversations} onChange={(e) => save.mutate({ conversations: e.target.checked })} /> Group messages by conversation (one line per thread)
+        </label>
         <NumberField label="Initial sync window (days)" hint="How far back to download headers when an account is added." min={7} max={3650} value={v.sync.initialWindowDays} onCommit={(n) => save.mutate({ sync: { initialWindowDays: n } })} />
         <NumberField label="Poll interval for non-inbox folders (minutes)" min={1} max={60} value={v.sync.pollIntervalMinutes} onCommit={(n) => save.mutate({ sync: { pollIntervalMinutes: n } })} />
         <NumberField label="Undo send window (seconds)" min={0} max={60} value={v.compose.undoSendSeconds} onCommit={(n) => save.mutate({ compose: { undoSendSeconds: n } })} />

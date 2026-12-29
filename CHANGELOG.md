@@ -11,6 +11,12 @@
 - In the browser: a phone layout with the list, one message at a time, a folder drawer and a full-screen composer; uploads, attachment downloads, search, the assistant and printing. Account sign-in, backups, AI keys, MCP and web access settings stay on the PC.
 - Narrow windows on the PC use the same single-pane layout.
 
+### One line per conversation
+
+- The message list shows each conversation once, as its newest message in that view, instead of a row for every reply (All inboxes, Focused, Starred, Snoozed and every folder). The line is bold while any message in it is unread and starred if any is.
+- Archive, delete, move, junk, mark read / unread and snooze on a conversation line, from hover buttons, menus, shortcuts, drag and drop or the reading pane toolbar, apply to every message of that conversation in the view. Undo puts them all back.
+- View → *Group by conversation* (also in Settings → General) switches back to one row per message. Search results still list individual messages.
+
 ## 1.0.1
 
 - Fix: error dialogs after the computer sleeps. Dead connections raised an unhandled event that Electron showed as a modal box, once per error and account. Connection errors are now handled, and a safety net logs anything unexpected instead of showing a dialog.

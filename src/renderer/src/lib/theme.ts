@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke, onEvent } from './api'
 import type { AppSettings } from '@shared/schemas/settings'
 
@@ -14,6 +14,7 @@ function apply(theme: AppSettings['theme']) {
 }
 
 export function useTheme(): void {
+  const qc = useQueryClient()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => invoke('settings.get') })
   useEffect(() => {
     if (settings.data) {
@@ -24,10 +25,12 @@ export function useTheme(): void {
   useEffect(
     () =>
       onEvent('settings.changed', (s) => {
+        // Keep every settings reader current, e.g. the message list after View → Group by conversation.
+        qc.setQueryData(['settings'], s)
         apply(s.theme)
         applyDensity(s.density)
       }),
-    []
+    [qc]
   )
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')

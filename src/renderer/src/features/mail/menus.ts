@@ -40,12 +40,29 @@ export function snoozePresets(): [string, Date][] {
   return [['Later today', later], ['Tomorrow', tomorrow], ['This weekend', weekend], ['Next week', nextWeek]]
 }
 
+/** The messages a list row stands for: the whole conversation when the list is grouped. */
+export const rowIds = (m: MessageListItem): string[] => m.conversation?.members.map((x) => x.id) ?? [m.id]
+
+/** Unread for display: any unread message makes a conversation row unread. */
+export const rowUnread = (m: MessageListItem): boolean => (m.conversation ? m.conversation.unread > 0 : !m.flags.seen)
+
+/** Starred for display: any starred message stars a conversation row. */
+export const rowFlagged = (m: MessageListItem): boolean => m.conversation?.flagged ?? m.flags.flagged
+
+/** Expand selected row ids into every message they stand for (rows not in `items` pass through). */
+export function expandRowIds(items: MessageListItem[], ids: string[]): string[] {
+  const byId = new Map(items.map((m) => [m.id, m]))
+  return [...new Set(ids.flatMap((id) => (byId.has(id) ? rowIds(byId.get(id)!) : [id])))]
+}
+
 export function messageMenu(selected: MessageListItem[], deps: MessageMenuDeps): MenuItem[] {
   if (!selected.length) return []
-  const ids = selected.map((m) => m.id)
+  // Actions cover every message a row stands for; open, reply and print use the row's own message.
+  const ids = [...new Set(selected.flatMap(rowIds))]
   const one = selected.length === 1 ? selected[0]! : null
-  const allSeen = selected.every((m) => m.flags.seen)
-  const allFlagged = selected.every((m) => m.flags.flagged)
+  const allSeen = selected.every((m) => !rowUnread(m))
+  const allFlagged = selected.every(rowFlagged)
+  const grouped = selected.some((m) => m.conversation)
   const accountId = selected[0]!.accountId
   const sameAccount = selected.every((m) => m.accountId === accountId)
   const inJunk = selected.every((m) => deps.folders.find((f) => f.id === m.folderId)?.specialUse === 'junk')
@@ -61,7 +78,7 @@ export function messageMenu(selected: MessageListItem[], deps: MessageMenuDeps):
           { label: 'Forward', shortcut: 'f', onSelect: () => deps.reply(one.id, 'forward') },
           { type: 'separator' as const }
         ]
-      : [{ type: 'label' as const, label: `${selected.length} messages` }]),
+      : [{ type: 'label' as const, label: `${selected.length} ${grouped ? 'conversations' : 'messages'}` }]),
     { label: allSeen ? 'Mark as unread' : 'Mark as read', shortcut: 'u', onSelect: () => deps.actions.setFlags({ ids, flags: { seen: !allSeen } }) },
     { label: allFlagged ? 'Remove star' : 'Star', shortcut: 's', onSelect: () => deps.actions.setFlags({ ids, flags: { flagged: !allFlagged } }) },
     { type: 'separator' },
@@ -94,8 +111,8 @@ export function messageMenu(selected: MessageListItem[], deps: MessageMenuDeps):
     ...(one
       ? []
       : [
-          { label: `Print ${selected.length} messages…`, onSelect: () => deps.print(ids, false) },
-          { label: `Save ${selected.length} messages as PDF…`, onSelect: () => deps.print(ids, true) },
+          { label: `Print ${selected.length} messages…`, onSelect: () => deps.print(selected.map((m) => m.id), false) },
+          { label: `Save ${selected.length} messages as PDF…`, onSelect: () => deps.print(selected.map((m) => m.id), true) },
           { type: 'separator' as const }
         ]),
     { label: 'Delete', shortcut: '#', danger: true, onSelect: () => deps.actions.del(ids) }

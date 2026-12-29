@@ -47,6 +47,8 @@ export interface MessageListItem {
   threadCount: number
   threadUnread: number
   snoozedUntil: string | null
+  /** Grouped lists only: every matching message of the thread (newest first, each email once). */
+  conversation?: { members: { id: string; folderId: string }[]; unread: number; flagged: boolean }
 }
 
 export interface ListMessagesQuery {
@@ -63,6 +65,8 @@ export interface ListMessagesQuery {
   snoozedOnly?: boolean
   /** AI Focused view. */
   focusedOnly?: boolean
+  /** One row per conversation: its newest matching message. */
+  threads?: boolean
 }
 
 export class MessageStore {
@@ -455,7 +459,6 @@ export class MessageStore {
     if (q.unreadOnly) where.push(sql`json_extract(${messages.flags}, '$.seen') = 0` as never)
     if (q.flaggedOnly) where.push(sql`json_extract(${messages.flags}, '$.flagged') = 1` as never)
     if (q.focusedOnly) where.push(sql`(${messages.aiCategory} IS NULL OR ${messages.aiCategory} IN ('primary', 'needs_reply') OR ${messages.aiPriority} >= 2)` as never)
-    if (q.before) where.push(lt(messages.date, q.before))
     if (q.snoozedOnly) where.push(gt(messages.snoozedUntil, new Date().toISOString()))
     else if (!q.threadId) where.push(or(isNull(messages.snoozedUntil), lt(messages.snoozedUntil, new Date().toISOString())) as never)
 
@@ -469,6 +472,8 @@ export class MessageStore {
       if (!folderIds.length) return []
       where.push(inArray(messages.folderId, folderIds))
     }
+    if (q.threads && !q.threadId) return this.listThreads(and(...where), q.before, limit)
+    if (q.before) where.push(lt(messages.date, q.before))
     const rows: MessageRow[] = this.db
       .select()
       .from(messages)
@@ -477,6 +482,59 @@ export class MessageStore {
       .limit(limit)
       .all()
     return this.decorate(rows)
+  }
+
+  /**
+   * One row per conversation: the newest message of each thread that matches `scope`, newest
+   * first. The ranking runs over the whole scope before `before` cuts the page, so a thread
+   * never shows up again on a later page with an older message. Each row carries the ids of
+   * every matching message of its thread (each email once) so actions apply to all of them.
+   */
+  private listThreads(scope: ReturnType<typeof and>, before: string | undefined, limit: number): MessageListItem[] {
+    // Messages without a thread stand alone; copies of one email still group by Message-ID.
+    const key = sql`coalesce(${messages.threadId}, ${messages.accountId} || char(0) || ${messages.messageId}, ${messages.id})`
+    const ranked = this.db
+      .select({
+        id: messages.id,
+        date: messages.date,
+        rn: sql<number>`row_number() over (partition by ${key} order by ${messages.date} desc, ${messages.id} desc)`.as('rn')
+      })
+      .from(messages)
+      .where(scope)
+      .as('ranked')
+    const ids = this.db
+      .select({ id: ranked.id })
+      .from(ranked)
+      .where(and(eq(ranked.rn, 1), before ? lt(ranked.date, before) : undefined))
+      .orderBy(desc(ranked.date), desc(ranked.id))
+      .limit(limit)
+      .all()
+      .map((r) => r.id)
+    if (!ids.length) return []
+    const byId = new Map(this.db.select().from(messages).where(inArray(messages.id, ids)).all().map((r) => [r.id, r]))
+    const rows = ids.map((id) => byId.get(id)).filter((r): r is MessageRow => !!r)
+
+    const threadIds = [...new Set(rows.map((r) => r.threadId).filter((t): t is string => !!t))]
+    const members = new Map<string, MessageRow[]>()
+    if (threadIds.length) {
+      const all = this.db.select().from(messages).where(and(scope, inArray(messages.threadId, threadIds))).orderBy(desc(messages.date)).all()
+      for (const r of this.collapseCopies(all)) members.set(r.threadId!, [...(members.get(r.threadId!) ?? []), r])
+    }
+    return this.decorate(rows).map((item, i) => {
+      const row = rows[i]!
+      const list = (row.threadId && members.get(row.threadId)) || [row]
+      // The row itself always leads, even when a folder-preferred copy of it was kept instead.
+      const others = list.filter((r) => r.id !== row.id && !(r.messageId && r.messageId === row.messageId && r.accountId === row.accountId))
+      const group = [row, ...others]
+      return {
+        ...item,
+        conversation: {
+          members: group.map((r) => ({ id: r.id, folderId: r.folderId })),
+          unread: group.filter((r) => !r.flags.seen).length,
+          flagged: group.some((r) => r.flags.flagged)
+        }
+      }
+    })
   }
 
   private decorate(rows: MessageRow[]): MessageListItem[] {

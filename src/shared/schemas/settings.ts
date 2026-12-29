@@ -5,6 +5,8 @@ export const ThemeSchema = z.enum(['system', 'light', 'dark'])
 export const AppSettingsSchema = z.object({
   theme: ThemeSchema.default('system'),
   density: z.enum(['comfortable', 'compact']).default('comfortable'),
+  /** Show each conversation as one line in the message list. */
+  conversations: z.boolean().default(true),
   minimizeToTray: z.boolean().default(true),
   launchAtLogin: z.boolean().default(false),
   notifications: z

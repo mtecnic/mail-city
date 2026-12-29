@@ -10,7 +10,7 @@ import { useUi } from '@renderer/store/ui'
 import { formatListDate, initials, avatarColor } from '@renderer/lib/format'
 import { useComposeActions } from '@renderer/features/compose/useComposeActions'
 import { useMessageList, useMailActions, useFolders } from './hooks'
-import { messageMenu, type MessageMenuDeps } from './menus'
+import { expandRowIds, messageMenu, rowFlagged, rowIds, rowUnread, type MessageMenuDeps } from './menus'
 import { DND_TYPE } from './Sidebar'
 import { usePrint } from './usePrint'
 import type { MessageListItem } from '@shared/schemas/mail'
@@ -116,16 +116,18 @@ export function MessageList() {
   if (!items.length) return <EmptyList error={q.isError ? q.error.message : null} mailbox={mailbox} />
 
   const allSelected = items.length > 0 && selected.length >= items.length
-  const ids = selectedIds
+  // A conversation row stands for all of its messages in this mailbox.
+  const ids = expandRowIds(items, selectedIds)
   const multi = selectedIds.length > 1
+  const grouped = items.some((m) => m.conversation)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-8 items-center gap-2 border-b border-border px-3 text-xs">
         <input type="checkbox" checked={allSelected} onChange={(e) => (e.target.checked ? selectMessage(items[0]!.id, { range: items.map((m) => m.id) }) : clearSelection())} title="Select all loaded" />
-        {ids.length > 1 ? (
+        {multi ? (
           <>
-            <span className="text-muted">{ids.length} selected</span>
+            <span className="text-muted">{selectedIds.length} selected</span>
             <span className="ml-auto flex items-center gap-0.5">
               <Button size="sm" variant="ghost" title="Mark read" onClick={() => actions.setFlags.mutate({ ids, flags: { seen: true } })}>
                 <MailOpen className="size-3.5" />
@@ -148,7 +150,10 @@ export function MessageList() {
             </span>
           </>
         ) : (
-          <span className="text-muted">{items.length}{q.hasNextPage ? '+' : ''} messages</span>
+          <span className="text-muted">
+            {items.length}
+            {q.hasNextPage ? '+' : ''} {grouped ? 'conversations' : 'messages'}
+          </span>
         )}
       </div>
       <div ref={parentRef} className="min-h-0 flex-1 overflow-y-auto outline-none" tabIndex={0} onKeyDown={onKey}>
@@ -174,17 +179,18 @@ export function MessageList() {
                     }}
                     onContextMenu={(e) => openMenuFor(e, m)}
                     onToggle={() => toggleSelected(m.id)}
-                    onStar={() => actions.setFlags.mutate({ ids: [m.id], flags: { flagged: !m.flags.flagged } })}
+                    // Starring marks the newest message; unstarring clears every star in the conversation.
+                    onStar={() => actions.setFlags.mutate(rowFlagged(m) ? { ids: rowIds(m), flags: { flagged: false } } : { ids: [m.id], flags: { flagged: true } })}
                     onQuick={(kind, e) => {
-                      if (kind === 'archive') deps.actions.archive([m.id])
-                      else if (kind === 'delete') deps.actions.del([m.id])
-                      else if (kind === 'read') actions.setFlags.mutate({ ids: [m.id], flags: { seen: !m.flags.seen } })
+                      if (kind === 'archive') deps.actions.archive(rowIds(m))
+                      else if (kind === 'delete') deps.actions.del(rowIds(m))
+                      else if (kind === 'read') actions.setFlags.mutate({ ids: rowIds(m), flags: { seen: rowUnread(m) } })
                       else if (kind === 'snooze') {
                         const snoozeItem = messageMenu([m], deps).find((i) => 'label' in i && i.label === 'Snooze…') as { submenu?: unknown } | undefined
                         menu.openAt(e.currentTarget as HTMLElement, (snoozeItem?.submenu as never[]) ?? [])
                       }
                     }}
-                    dragIds={selectedIds.includes(m.id) ? selectedIds : [m.id]}
+                    dragIds={expandRowIds(items, selectedIds.includes(m.id) ? selectedIds : [m.id])}
                   />
                 ) : (
                   <div className="flex h-12 items-center justify-center">
@@ -203,7 +209,8 @@ export function MessageList() {
 type QuickAction = 'archive' | 'delete' | 'read' | 'snooze'
 
 function Row({ m, active, checked, showCheckbox, onClick, onContextMenu, onToggle, onStar, onQuick, dragIds }: { m: MessageListItem; active: boolean; checked: boolean; showCheckbox: boolean; onClick: (e: React.MouseEvent) => void; onContextMenu: (e: React.MouseEvent) => void; onToggle: () => void; onStar: () => void; onQuick: (kind: QuickAction, e: React.MouseEvent) => void; dragIds: string[] }) {
-  const unread = !m.flags.seen
+  const unread = rowUnread(m)
+  const flagged = rowFlagged(m)
   const who = m.from.name || m.from.address
   const onCheckbox = useRef(false)
   return (
@@ -262,14 +269,14 @@ function Row({ m, active, checked, showCheckbox, onClick, onContextMenu, onToggl
         <div className="truncate text-xs text-muted compact:hidden">{m.snippet}</div>
       </div>
       <button
-        className={cn('self-start rounded p-0.5', m.flags.flagged ? 'text-yellow-500' : 'text-muted opacity-0 group-hover:opacity-100')}
+        className={cn('self-start rounded p-0.5', flagged ? 'text-yellow-500' : 'text-muted opacity-0 group-hover:opacity-100')}
         onClick={(e) => {
           e.stopPropagation()
           onStar()
         }}
         aria-label="Star"
       >
-        <Star className="size-3.5" fill={m.flags.flagged ? 'currentColor' : 'none'} />
+        <Star className="size-3.5" fill={flagged ? 'currentColor' : 'none'} />
       </button>
     </div>
   )

@@ -2,9 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import type { MenuItemConstructorOptions } from 'electron'
 import { buildAppMenuTemplate, titleBarColors, type MenuHandlers, type MenuState } from '../../src/main/appMenu'
 
-const state: MenuState = { theme: 'dark', density: 'compact', dev: false, platform: 'win32' }
+const state: MenuState = { theme: 'dark', density: 'compact', conversations: true, dev: false, platform: 'win32' }
 function handlers(): MenuHandlers & Record<string, ReturnType<typeof vi.fn>> {
-  return { command: vi.fn(), setTheme: vi.fn(), setDensity: vi.fn(), openLogs: vi.fn(), openExternal: vi.fn(), about: vi.fn(), quit: vi.fn() } as never
+  return { command: vi.fn(), setTheme: vi.fn(), setDensity: vi.fn(), setConversations: vi.fn(), openLogs: vi.fn(), openExternal: vi.fn(), about: vi.fn(), quit: vi.fn() } as never
 }
 const sub = (t: MenuItemConstructorOptions[], label: string) => (t.find((i) => i.label === label)!.submenu as MenuItemConstructorOptions[])
 const item = (items: MenuItemConstructorOptions[], label: string) => items.find((i) => i.label === label)!
@@ -48,6 +48,10 @@ describe('application menu', () => {
     expect(h.setTheme).toHaveBeenCalledWith('light')
     const density = item(sub(t, 'View'), 'Density').submenu as MenuItemConstructorOptions[]
     expect(density.find((i) => i.checked)!.label).toBe('Compact')
+    const group = item(sub(t, 'View'), 'Group by conversation')
+    expect(group).toMatchObject({ type: 'checkbox', checked: true })
+    click(group)
+    expect(h.setConversations).toHaveBeenCalledWith(false)
     click(item(sub(t, 'File'), 'Quit Mail City'))
     expect(h.quit).toHaveBeenCalled()
   })
